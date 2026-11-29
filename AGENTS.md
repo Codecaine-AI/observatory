@@ -5,7 +5,7 @@ Run every command from the repo root. Observatory is not a core workspace member
 
 **Tier 1, every change:** `bun run typecheck`, then the focused command for each changed test or its owner: `bun test <file>`, for example `bun test test/router.test.ts`.
 
-**Tier 2, before a PR:** there is no changed-files gate and no CI. Diff base: `origin/main`. Run the full suite: `bun test` (11 files, 109 tests, about 3 s). The areas below say which test files own which code:
+**Tier 2, before a PR:** there is no changed-files gate and no CI. Diff base: `origin/main`. Run the full suite: `bun test` (11 files, 106 tests, about 3 s). The areas below say which test files own which code:
 
 | Area | Owns | Tests |
 |---|---|---|
