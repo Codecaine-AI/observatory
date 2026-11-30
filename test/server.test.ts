@@ -1,5 +1,6 @@
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -393,6 +394,16 @@ describe("action log ingest", () => {
       });
     }
     writer.close();
+
+    const fixture = new Database(logPath);
+    try {
+      expect(fixture.query("PRAGMA journal_mode = DELETE").get()).toEqual({
+        journal_mode: "delete",
+      });
+    } finally {
+      fixture.close();
+    }
+    const before = readFileSync(logPath);
     const { app } = buildApp(project(), async () => Response.json({ status: "ok" }));
 
     const response = await app.handle(
@@ -416,6 +427,20 @@ describe("action log ingest", () => {
         },
       ],
     });
+
+    const after = readFileSync(logPath);
+    const reader = new Database(logPath, { readonly: true });
+    try {
+      expect({
+        journalMode: reader.query("PRAGMA journal_mode").get(),
+        sameBytes: after.equals(before),
+      }).toEqual({
+        journalMode: { journal_mode: "delete" },
+        sameBytes: true,
+      });
+    } finally {
+      reader.close();
+    }
   });
 });
 
