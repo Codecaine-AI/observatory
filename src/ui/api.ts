@@ -135,7 +135,16 @@ export type ObservatoryMode = "local" | "server";
  * An answer with no known mode, such as an older API, counts as local.
  */
 export async function fetchObservatoryMode(signal?: AbortSignal): Promise<ObservatoryMode> {
-  const body = await requestJson<{ mode?: unknown }>("/api/health", signal);
+  const response = await fetch("/api/health", {
+    headers: { accept: "application/json" },
+    signal,
+  });
+  if (!response.ok) {
+    // Startup only needs the status. Body cleanup must not delay its retry.
+    void response.body?.cancel().catch(() => {});
+    throw new Error(`Request failed (${response.status}).`);
+  }
+  const body: { mode?: unknown } = await response.json();
   return body.mode === "server" ? "server" : "local";
 }
 
