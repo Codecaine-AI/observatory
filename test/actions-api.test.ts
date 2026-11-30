@@ -1,6 +1,22 @@
 import { expect, spyOn, test } from "bun:test";
 
-import { fetchActions, fetchEngineRun, fetchEngineRuns, fetchTraceSessions } from "../src/ui/api";
+import {
+  fetchActions,
+  fetchEngineRun,
+  fetchEngineRuns,
+  fetchProjectLogs,
+  fetchRegistryProjects,
+  fetchTraceSessions,
+  launchRegistryProject,
+  stopRegistryProject,
+} from "../src/ui/api";
+
+function devProxyOutage(): Response {
+  return new Response('{"live":false}\n', {
+    status: 503,
+    headers: { "content-type": "application/json; charset=utf-8" },
+  });
+}
 
 test("an action log request reports a proxy outage without blaming the harness", async () => {
   using fetchSpy = spyOn(globalThis, "fetch");
@@ -20,12 +36,7 @@ test("a project trace request reports an offline harness", async () => {
 
 test("the Runs list and detail identify an Observatory API outage", async () => {
   using fetchSpy = spyOn(globalThis, "fetch");
-  const outageResponse = () =>
-    new Response('{"live":false}\n', {
-      status: 503,
-      headers: { "content-type": "application/json; charset=utf-8" },
-    });
-  fetchSpy.mockResolvedValueOnce(outageResponse()).mockResolvedValueOnce(outageResponse());
+  fetchSpy.mockResolvedValueOnce(devProxyOutage()).mockResolvedValueOnce(devProxyOutage());
 
   const results = await Promise.allSettled([fetchEngineRuns(), fetchEngineRun("archon", "example")]);
   const apiUnavailable: PromiseRejectedResult = {
@@ -33,4 +44,16 @@ test("the Runs list and detail identify an Observatory API outage", async () => 
     reason: expect.objectContaining({ message: expect.stringMatching(/Observatory API/i) }),
   };
   expect(results).toEqual([apiUnavailable, apiUnavailable]);
+});
+
+test.each([
+  ["registry list", () => fetchRegistryProjects()],
+  ["project Start", () => launchRegistryProject("example")],
+  ["project Stop", () => stopRegistryProject("example")],
+  ["project Logs", () => fetchProjectLogs("example")],
+] as const)("%s identifies an Observatory API outage", async (_operation, request) => {
+  using fetchSpy = spyOn(globalThis, "fetch");
+  fetchSpy.mockResolvedValueOnce(devProxyOutage());
+
+  await expect(request()).rejects.toThrow(/Observatory API/i);
 });
