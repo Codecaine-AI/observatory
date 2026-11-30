@@ -6,6 +6,7 @@ import {
 import {
   KernelTraceWorkspace,
   usePageTitle,
+  type RunTarget,
   type TraceWorkspaceRow,
 } from "@codecaine-ai/agent-kernel-viewer-shell";
 import { UtcTime, formatDetailTime, formatLocalTime } from "@codecaine-ai/agent-kernel-viewer-ui";
@@ -16,19 +17,15 @@ import {
   fetchEngineRun,
   fetchEngineRuns,
 } from "../api";
+import { startBoundedPolling } from "../startBoundedPolling";
 import { useRefreshTick } from "../useRefreshTick";
-
-export interface EngineRunRef {
-  engine: string;
-  runId: string;
-}
 
 interface RunsPageProps {
   /** The open run, from the route; null shows the list. */
-  run: EngineRunRef | null;
-  onOpen: (run: EngineRunRef | null) => void;
+  run: RunTarget | null;
+  onOpen: (run: RunTarget | null) => void;
   /** More of the open run's header, such as a link to its Session in server mode. */
-  detailExtras?: (run: EngineRunRef) => ReactNode;
+  detailExtras?: (run: RunTarget) => ReactNode;
 }
 
 type ListState =
@@ -51,7 +48,7 @@ const REFRESH_MS = 30_000;
 // Allow the server's 130-second ClickHouse request deadline plus response time.
 const RUN_DETAIL_TIMEOUT_MS = 150_000;
 
-const rowId = (run: EngineRunRef): string => `${run.engine}/${run.runId}`;
+const rowId = (run: RunTarget): string => `${run.engine}/${run.runId}`;
 
 /**
  * The engine runs of the Archon home, newest first, and one run as a tree
@@ -91,41 +88,27 @@ export function RunsPage({ run, onOpen, detailExtras }: RunsPageProps) {
       return;
     }
 
-    // Keep at most one read in flight for this selection.
-    let pending: AbortController | null = null;
     let shown = false;
-    const refresh = async () => {
-      if (pending) return;
-      const controller = new AbortController();
-      pending = controller;
-      const timeout = setTimeout(() => {
-        controller.abort(new Error("Engine run read timed out."));
-      }, RUN_DETAIL_TIMEOUT_MS);
-      if (!shown) setRunState({ status: "loading" });
-      try {
-        const body = await fetchEngineRun(engine, runId, controller.signal);
-        controller.signal.throwIfAborted();
+    return startBoundedPolling({
+      intervalMs: REFRESH_MS,
+      timeoutMs: RUN_DETAIL_TIMEOUT_MS,
+      timeoutMessage: "Engine run read timed out.",
+      beforeRead: () => {
+        if (!shown) setRunState({ status: "loading" });
+      },
+      read: (signal) => fetchEngineRun(engine, runId, signal),
+      onSuccess: (body) => {
         const revived = reviveEngineRun(body);
         shown = true;
         setRunState({ status: "ready", run: revived.run, spans: revived.spans });
-      } catch (cause) {
-        if (pending === controller && !shown) {
-          const message = errorMessage(controller.signal.reason ?? cause, "Engine run unavailable.");
+      },
+      onError: (cause) => {
+        if (!shown) {
+          const message = errorMessage(cause, "Engine run unavailable.");
           setRunState({ status: "error", message });
         }
-      } finally {
-        clearTimeout(timeout);
-        pending = null;
-      }
-    };
-    void refresh();
-    const interval = window.setInterval(refresh, REFRESH_MS);
-    return () => {
-      window.clearInterval(interval);
-      const controller = pending;
-      pending = null;
-      controller?.abort();
-    };
+      },
+    });
   }, [engine, runId]);
 
   const rows = useMemo<TraceWorkspaceRow[]>(
