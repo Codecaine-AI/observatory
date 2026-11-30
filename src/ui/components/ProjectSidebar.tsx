@@ -96,7 +96,7 @@ export function ProjectSidebar({
             {error}
           </p>
         ) : null}
-        {projects.length === 0 ? (
+        {projects.length === 0 && !refreshing && error === null ? (
           <p className="px-2 py-4 font-mono text-(length:--ds-font-size-ui-xs) text-muted-foreground">
             No projects registered. Add one to registry.json, then refresh.
           </p>
