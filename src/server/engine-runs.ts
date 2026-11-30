@@ -26,6 +26,10 @@ import {
   type GatewayAdapterOptions,
 } from "@codecaine-ai/agent-kernel-viewer-read-service";
 
+import { OBSERVATORY_MODE, type ObservatoryMode } from "../wire";
+
+export type { ObservatoryMode } from "../wire";
+
 /**
  * Engine runs: the runs of the workflow engine in one Archon home, read
  * through the trace-viewer read service.
@@ -108,18 +112,11 @@ export function blockCacheBytesFromEnv(env: Env = Bun.env): number {
 
 type Env = Record<string, string | undefined>;
 
-/**
- * local   the Observatory of one machine: the registry, the launcher, and the
- *         runs of the local Archon home
- * server  a shared host: read-only routes, and the runs from ClickHouse
- */
-export type ObservatoryMode = "local" | "server";
-
 /** OBSERVATORY_MODE: `server`, or `local` when unset. Any other value throws. */
 export function observatoryModeFromEnv(env: Env = Bun.env): ObservatoryMode {
   const value = env.OBSERVATORY_MODE?.trim() ?? "";
-  if (value === "" || value === "local") return "local";
-  if (value === "server") return "server";
+  if (value === "" || value === OBSERVATORY_MODE.local) return OBSERVATORY_MODE.local;
+  if (value === OBSERVATORY_MODE.server) return OBSERVATORY_MODE.server;
   throw new Error(`OBSERVATORY_MODE must be local or server, not ${JSON.stringify(value)}`);
 }
 
@@ -190,7 +187,7 @@ export class ArchonKernelDatabase {
 export function createEngineRunPlugins(
   settings: EngineRunSettings,
   kernelDatabase: ArchonKernelDatabase,
-  mode: ObservatoryMode = "local",
+  mode: ObservatoryMode = OBSERVATORY_MODE.local,
 ) {
   // Every reader shares one queue, so the process never runs more ClickHouse queries than the user may,
   // and one block cache, so a call that one route read is cached for the other.
@@ -203,7 +200,7 @@ export function createEngineRunPlugins(
     : null;
   let reader;
   let sessions = null;
-  if (mode === "server") {
+  if (mode === OBSERVATORY_MODE.server) {
     if (!gateway) throw new Error("Server mode needs TRACES_SQL_PASSWORD: its runs come from ClickHouse");
     reader = createClickHouseReader(gateway, { kernelDbPath: kernelDatabase.dbPath });
     const workflowCatalog = createArchonWorkflowCatalog(settings.archonHome, {

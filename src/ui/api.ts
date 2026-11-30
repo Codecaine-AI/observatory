@@ -10,6 +10,16 @@ import type {
   EngineRunResponse,
 } from "@codecaine-ai/agent-kernel-viewer-read-service/wire";
 
+import {
+  OBSERVATORY_HEALTH_PATH,
+  OBSERVATORY_MODE,
+  REGISTRY_KERNELS_PATH,
+  REGISTRY_PROJECTS_PATH,
+  type ObservatoryMode,
+} from "../wire";
+
+export type { ObservatoryMode } from "../wire";
+
 export type ActionRecord = StoredRecord;
 
 export interface RegistryProject {
@@ -54,12 +64,12 @@ const OBSERVATORY_API_OFFLINE_MESSAGE = "Observatory API unavailable.";
  * `/kernel`.
  */
 export function viewerApiPrefix(projectId: string): string {
-  return `/registry/kernels/${encodeURIComponent(projectId)}`;
+  return `${REGISTRY_KERNELS_PATH}/${encodeURIComponent(projectId)}`;
 }
 
 export async function fetchRegistryProjects(signal?: AbortSignal): Promise<RegistryProject[]> {
   const body = await requestJson<RegistryProjectsResponse | RegistryProject[]>(
-    "/registry/projects",
+    REGISTRY_PROJECTS_PATH,
     signal,
     { offlineMessage: OBSERVATORY_API_OFFLINE_MESSAGE },
   );
@@ -75,7 +85,7 @@ export async function launchRegistryProject(
   signal?: AbortSignal,
 ): Promise<ManagedProjectStatus> {
   const body = await requestJson<{ managed: ManagedProjectStatus }>(
-    `/registry/projects/${encodeURIComponent(projectId)}/launch`,
+    `${REGISTRY_PROJECTS_PATH}/${encodeURIComponent(projectId)}/launch`,
     signal,
     { method: "POST", offlineMessage: OBSERVATORY_API_OFFLINE_MESSAGE },
   );
@@ -87,7 +97,7 @@ export async function stopRegistryProject(
   signal?: AbortSignal,
 ): Promise<ManagedProjectStatus> {
   const body = await requestJson<{ managed: ManagedProjectStatus }>(
-    `/registry/projects/${encodeURIComponent(projectId)}/stop`,
+    `${REGISTRY_PROJECTS_PATH}/${encodeURIComponent(projectId)}/stop`,
     signal,
     { method: "POST", offlineMessage: OBSERVATORY_API_OFFLINE_MESSAGE },
   );
@@ -99,7 +109,7 @@ export async function fetchProjectLogs(
   signal?: AbortSignal,
 ): Promise<string[]> {
   const body = await requestJson<{ lines?: unknown }>(
-    `/registry/projects/${encodeURIComponent(projectId)}/logs`,
+    `${REGISTRY_PROJECTS_PATH}/${encodeURIComponent(projectId)}/logs`,
     signal,
     { offlineMessage: OBSERVATORY_API_OFFLINE_MESSAGE },
   );
@@ -130,16 +140,13 @@ export async function fetchTraceSessionDetail(
   );
 }
 
-/** The mode of the API: `local` (one machine, with the registry) or `server` (a shared read-only host). */
-export type ObservatoryMode = "local" | "server";
-
 /**
  * The mode from GET /api/health. The UI reads the /api alias of /health,
  * because the services-01 proxy sends only /api/* and /registry/* to the API.
  * An answer with no known mode, such as an older API, counts as local.
  */
 export async function fetchObservatoryMode(signal?: AbortSignal): Promise<ObservatoryMode> {
-  const response = await fetch("/api/health", {
+  const response = await fetch(OBSERVATORY_HEALTH_PATH, {
     headers: { accept: "application/json" },
     signal,
   });
@@ -149,7 +156,7 @@ export async function fetchObservatoryMode(signal?: AbortSignal): Promise<Observ
     throw new Error(`Request failed (${response.status}).`);
   }
   const body: { mode?: unknown } = await response.json();
-  return body.mode === "server" ? "server" : "local";
+  return body.mode === OBSERVATORY_MODE.server ? OBSERVATORY_MODE.server : OBSERVATORY_MODE.local;
 }
 
 /** The prefix the viewer appends `/engine-runs/...` to (gateway call content). */
