@@ -1,7 +1,7 @@
 import type { RegistryProject } from "./api";
 
 /** What the Traces page shows for a route's project id. */
-export type TracesProject =
+type TracesProject =
   | { kind: "project"; project: RegistryProject }
   | { kind: "loading" }
   | { kind: "none" }

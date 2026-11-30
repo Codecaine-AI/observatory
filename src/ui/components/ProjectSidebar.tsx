@@ -10,7 +10,7 @@ export interface ProjectActionState {
   error?: string;
 }
 
-export type ProjectLifecycleTone =
+type ProjectLifecycleTone =
   | "success"
   | "warning"
   | "destructive"
