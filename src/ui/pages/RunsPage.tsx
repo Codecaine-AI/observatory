@@ -48,6 +48,9 @@ type TraceSpan = ReturnType<typeof reviveEngineRun>["spans"][number];
 /** How often the list and the open run are read again. */
 const REFRESH_MS = 30_000;
 
+// Allow the server's 130-second ClickHouse request deadline plus response time.
+const RUN_DETAIL_TIMEOUT_MS = 150_000;
+
 const rowId = (run: EngineRunRef): string => `${run.engine}/${run.runId}`;
 
 /**
@@ -88,33 +91,40 @@ export function RunsPage({ run, onOpen, detailExtras }: RunsPageProps) {
       return;
     }
 
-    // A selection owns its pending read. Refresh ticks skip it until it settles.
-    const controller = new AbortController();
-    let pending = false;
+    // Keep at most one read in flight for this selection.
+    let pending: AbortController | null = null;
     let shown = false;
     const refresh = async () => {
       if (pending) return;
-      pending = true;
+      const controller = new AbortController();
+      pending = controller;
+      const timeout = setTimeout(() => {
+        controller.abort(new Error("Engine run read timed out."));
+      }, RUN_DETAIL_TIMEOUT_MS);
       if (!shown) setRunState({ status: "loading" });
       try {
         const body = await fetchEngineRun(engine, runId, controller.signal);
-        if (controller.signal.aborted) return;
+        controller.signal.throwIfAborted();
         const revived = reviveEngineRun(body);
         shown = true;
         setRunState({ status: "ready", run: revived.run, spans: revived.spans });
       } catch (cause) {
-        if (!controller.signal.aborted && !shown) {
-          setRunState({ status: "error", message: errorMessage(cause, "Engine run unavailable.") });
+        if (pending === controller && !shown) {
+          const message = errorMessage(controller.signal.reason ?? cause, "Engine run unavailable.");
+          setRunState({ status: "error", message });
         }
       } finally {
-        pending = false;
+        clearTimeout(timeout);
+        pending = null;
       }
     };
     void refresh();
     const interval = window.setInterval(refresh, REFRESH_MS);
     return () => {
       window.clearInterval(interval);
-      controller.abort();
+      const controller = pending;
+      pending = null;
+      controller?.abort();
     };
   }, [engine, runId]);
 
