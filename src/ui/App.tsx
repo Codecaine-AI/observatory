@@ -18,6 +18,7 @@ import {
 import {
   ProjectSidebar,
   projectLifecycle,
+  projectLifecycleBadgeClass,
   type ProjectActionState,
 } from "./components/ProjectSidebar";
 import { ActionsPage } from "./pages/ActionsPage";
@@ -240,7 +241,7 @@ function LocalApp({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: () =>
           </div>
           {activeProject ? (
             <span
-              className={`rounded-[2px] border px-1.5 py-0.5 font-mono text-(length:--ds-font-size-ui-2xs) font-bold uppercase tracking-[0.08em] ${headerBadgeClass(
+              className={`rounded-[2px] border px-1.5 py-0.5 font-mono text-(length:--ds-font-size-ui-2xs) font-bold uppercase tracking-[0.08em] ${projectLifecycleBadgeClass(
                 projectLifecycle(activeProject, projectActions[activeProject.id]).tone,
               )}`}
             >
@@ -333,21 +334,6 @@ function PageLink({
       {children}
     </a>
   );
-}
-
-function headerBadgeClass(
-  tone: ReturnType<typeof projectLifecycle>["tone"],
-): string {
-  if (tone === "success") {
-    return "border-status-success-border bg-status-success-fill/30 text-status-success";
-  }
-  if (tone === "warning") {
-    return "border-status-warning-border bg-status-warning-fill/30 text-status-warning";
-  }
-  if (tone === "destructive") {
-    return "border-destructive/40 bg-destructive/10 text-destructive";
-  }
-  return "border-status-neutral-border bg-status-neutral-fill text-status-neutral";
 }
 
 function CenteredMessage({
