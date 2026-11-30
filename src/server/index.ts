@@ -1,11 +1,12 @@
 import { resolve } from "node:path";
 
+import { selectApiPort } from "../api-port";
 import { createObservatoryApp } from "./app";
 import { engineRunSettingsFromEnv, observatoryModeFromEnv } from "./engine-runs";
 import { loadRegistry, type LoadedRegistry } from "./registry";
 
 const mode = observatoryModeFromEnv();
-const port = Number(Bun.env.OBSERVATORY_API_PORT ?? Bun.env.PORT ?? 4890);
+const port = Number(selectApiPort(Bun.env));
 const registryPath = resolve(
   Bun.env.OBSERVATORY_REGISTRY_PATH ?? "registry.json",
 );
