@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -20,10 +20,12 @@ afterEach(() => {
 });
 
 describe("loadRegistry", () => {
-  test("loads the live registry with the Prompt Kit project", async () => {
-    const registry = await loadRegistry(
-      resolve(import.meta.dir, "..", "registry.json"),
-    );
+  test("loads the example registry with the Prompt Kit project", async () => {
+    const checkout = join(makeTemporaryDirectory(), "observatory");
+    mkdirSync(checkout);
+    const registryPath = join(checkout, "registry.json");
+    copyFileSync(resolve(import.meta.dir, "..", "registry.example.json"), registryPath);
+    const registry = await loadRegistry(registryPath);
     const promptKit = registry.projects.find(
       (project) => project.id === "prompt-kit",
     );

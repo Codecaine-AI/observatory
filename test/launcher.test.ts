@@ -88,6 +88,14 @@ afterEach(async () => {
 });
 
 describe("ProjectLauncher", () => {
+  test("reports idle for an unknown project without registering it for logs", () => {
+    const directory = makeTemporaryDirectory();
+    const launcher = makeLauncher(project(directory), directory);
+
+    expect(launcher.status("missing")).toEqual({ state: "idle" });
+    expect(() => launcher.logs("missing")).toThrow(LauncherError);
+  });
+
   test("starts a health server, reaches running, and stops its owned process", async () => {
     const directory = makeTemporaryDirectory();
     const port = await reservePort();

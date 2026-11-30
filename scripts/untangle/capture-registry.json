@@ -1,0 +1,6 @@
+{
+  "registryVersion": 1,
+  "projects": [
+    { "id": "fixture", "name": "Fixture", "kernelRoot": "project" }
+  ]
+}
