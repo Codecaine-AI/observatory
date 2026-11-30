@@ -19,7 +19,7 @@ export interface ManagedProjectStatus {
   startedAt?: string;
 }
 
-export interface ProjectLogs {
+interface ProjectLogs {
   projectId: string;
   lines: string[];
 }
@@ -32,7 +32,7 @@ export interface ProjectLauncherOptions {
   maxLogLines?: number;
 }
 
-export type LauncherErrorCode =
+type LauncherErrorCode =
   | "unknown_project"
   | "no_launch_command"
   | "already_live"

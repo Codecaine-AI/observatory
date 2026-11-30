@@ -24,7 +24,7 @@ import { optionalReadService } from "./optional-read-service";
 import { proxyKernelRequest } from "./proxy";
 import type { LoadedRegistry } from "./registry";
 
-export interface CreateObservatoryAppOptions {
+interface CreateObservatoryAppOptions {
   fetch?: FetchLike;
   liveness?: Omit<LivenessMonitorOptions, "fetch">;
   launcher?: ProjectLauncherOptions;
