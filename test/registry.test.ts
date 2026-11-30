@@ -103,10 +103,14 @@ describe("loadRegistry", () => {
     const registryPath = join(directory, "registry.json");
     await Bun.write(registryPath, JSON.stringify({
       registryVersion: 1,
-      projects: [{ id: "fixture", name: "Fixture", kernelRoot, catalogRoots: [] }],
+      projects: [
+        { id: "fixture", name: "Fixture", kernelRoot, catalogRoots: [] },
+        { id: "inherited", name: "Inherited", kernelRoot },
+      ],
     }));
 
     const registry = await loadRegistry(registryPath);
+    expect(registry.projects[1]?.catalogRoots).toEqual([join(directory, "manifest-catalog")]);
     expect(registry.projects[0]?.catalogRoots).toEqual([]);
   });
 
