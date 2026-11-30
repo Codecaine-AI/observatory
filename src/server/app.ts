@@ -2,13 +2,19 @@ import { Elysia } from "elysia";
 
 import { createKernelTraceReadApi } from "@codecaine-ai/agent-kernel/read-api";
 
+import {
+  OBSERVATORY_HEALTH_PATH,
+  OBSERVATORY_MODE,
+  REGISTRY_KERNELS_PATH,
+  REGISTRY_PROJECTS_PATH,
+  type ObservatoryMode,
+} from "../wire";
 import { readActions } from "./actions";
 import { ProjectDatabaseManager } from "./database";
 import {
   ArchonKernelDatabase,
   createEngineRunPlugins,
   type EngineRunSettings,
-  type ObservatoryMode,
 } from "./engine-runs";
 import {
   LivenessMonitor,
@@ -72,8 +78,8 @@ export function createObservatoryApp(
   registry: LoadedRegistry,
   options: CreateObservatoryAppOptions = {},
 ): ObservatoryApp {
-  const mode = options.mode ?? "local";
-  const server = mode === "server";
+  const mode = options.mode ?? OBSERVATORY_MODE.local;
+  const server = mode === OBSERVATORY_MODE.server;
   // Server mode never reads a project, so no route, probe or launch can reach one.
   if (server) registry = { ...registry, projects: [] };
   const fetchImpl = options.fetch ?? globalThis.fetch;
@@ -90,7 +96,7 @@ export function createObservatoryApp(
   // The UI picks its shell from `mode`: the sidebar shell in server mode, ProjectSidebar in local mode.
   // It reads /api/health, because the services-01 proxy sends only /api/* and /registry/* to the API.
   const health = () => ({ status: "ok", mode, projects: registry.projects.length });
-  let app = new Elysia().get("/health", health).get("/api/health", health);
+  let app = new Elysia().get("/health", health).get(OBSERVATORY_HEALTH_PATH, health);
 
   const archonKernel = options.engineRuns
     ? new ArchonKernelDatabase(options.engineRuns.archonHome)
@@ -108,12 +114,12 @@ export function createObservatoryApp(
   }
 
   if (server) {
-    app.get("/registry/projects", () => ({ projects: [] }));
+    app.get(REGISTRY_PROJECTS_PATH, () => ({ projects: [] }));
   } else {
     for (const project of registry.projects) {
       const traceApi = createKernelTraceReadApi(
         optionalReadService(() => databases.getService(project)),
-        { prefix: `/registry/kernels/${project.id}/kernel` },
+        { prefix: `${REGISTRY_KERNELS_PATH}/${project.id}/kernel` },
       );
       app = app.use(traceApi as unknown as Elysia);
     }
@@ -128,7 +134,7 @@ export function createObservatoryApp(
           return { error: error.message };
         }
       })
-      .get("/registry/projects", async () => {
+      .get(REGISTRY_PROJECTS_PATH, async () => {
         const states = await liveness.probeAll();
         return {
           projects: registry.projects.map((project) => {
@@ -150,7 +156,7 @@ export function createObservatoryApp(
           }),
         };
       })
-      .post("/registry/projects/:id/launch", async ({ params, set }) => {
+      .post(`${REGISTRY_PROJECTS_PATH}/:id/launch`, async ({ params, set }) => {
         try {
           const managed = await launcher.start(params.id);
           set.status = 202;
@@ -159,7 +165,7 @@ export function createObservatoryApp(
           return launcherErrorResponse(error, set);
         }
       })
-      .post("/registry/projects/:id/stop", async ({ params, set }) => {
+      .post(`${REGISTRY_PROJECTS_PATH}/:id/stop`, async ({ params, set }) => {
         try {
           const managed = await launcher.stop(params.id);
           return { managed };
@@ -167,7 +173,7 @@ export function createObservatoryApp(
           return launcherErrorResponse(error, set);
         }
       })
-      .get("/registry/projects/:id/logs", ({ params, set }) => {
+      .get(`${REGISTRY_PROJECTS_PATH}/:id/logs`, ({ params, set }) => {
         try {
           return launcher.logs(params.id);
         } catch (error) {
@@ -175,7 +181,7 @@ export function createObservatoryApp(
         }
       })
       .all(
-        "/registry/kernels/:id/kernel/*",
+        `${REGISTRY_KERNELS_PATH}/:id/kernel/*`,
         async ({ params, request, set }) => {
           const project = projectById.get(params.id);
           if (!project) {
