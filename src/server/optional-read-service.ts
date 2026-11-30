@@ -1,0 +1,25 @@
+import type { KernelReadApiService } from "@codecaine-ai/agent-kernel";
+import type { KernelTraceReadQuery } from "@codecaine-ai/agent-kernel/read-api";
+
+export function optionalReadService(getService: () => KernelReadApiService | null) {
+  return {
+    async getContainerTrace(containerId: string, query: KernelTraceReadQuery) {
+      return (await getService()?.getContainerTrace(containerId, query)) ?? null;
+    },
+    async listSessionContainers(query: KernelTraceReadQuery) {
+      return (
+        (await getService()?.listSessionContainers?.(query)) ?? {
+          trace_sessions: [],
+        }
+      );
+    },
+    async getBlob(hash: string) {
+      return (await getService()?.getBlob?.(hash)) ?? null;
+    },
+    async getRunTurnContext(runId: string, turnNumber: number) {
+      return (
+        (await getService()?.getRunTurnContext?.(runId, turnNumber)) ?? null
+      );
+    },
+  };
+}

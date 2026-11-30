@@ -11,6 +11,7 @@ import {
   type KernelDatabaseHandle,
 } from "@codecaine-ai/agent-kernel-db";
 import { createKernelTraceReadApi } from "@codecaine-ai/agent-kernel/read-api";
+import { optionalReadService } from "./optional-read-service";
 import { limitConcurrency, MAX_CLICKHOUSE_QUERIES } from "./query-limit";
 import {
   DEFAULT_BLOCK_CACHE_BYTES,
@@ -213,26 +214,8 @@ export function createEngineRunPlugins(
   } else {
     reader = createArchonHomeReader(settings.archonHome, gateway ? { gateway } : {});
   }
-  const service = () => kernelDatabase.service();
   const kernelApi = createKernelTraceReadApi(
-    {
-      async getContainerTrace(containerId, query) {
-        return (await service()?.getContainerTrace(containerId, query)) ?? null;
-      },
-      async listSessionContainers(query) {
-        return (
-          (await service()?.listSessionContainers?.(query)) ?? {
-            trace_sessions: [],
-          }
-        );
-      },
-      async getBlob(hash) {
-        return (await service()?.getBlob?.(hash)) ?? null;
-      },
-      async getRunTurnContext(runId, turnNumber) {
-        return (await service()?.getRunTurnContext?.(runId, turnNumber)) ?? null;
-      },
-    },
+    optionalReadService(() => kernelDatabase.service()),
     { prefix: `${ARCHON_HOME_KERNEL_PREFIX}/kernel` },
   );
   return {
