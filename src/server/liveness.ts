@@ -40,20 +40,18 @@ export class LivenessMonitor {
   }
 
   markOffline(projectId: string): void {
-    this.#states.set(projectId, {
-      live: false,
-      checkedAt: new Date().toISOString(),
-    });
+    this.#recordObservation({ id: projectId }, false);
+  }
+
+  #recordObservation(project: { id: string }, live: boolean): ProjectLiveness {
+    const state = { live, checkedAt: new Date().toISOString() };
+    this.#states.set(project.id, state);
+    return state;
   }
 
   async probe(project: ResolvedRegistryProject): Promise<ProjectLiveness> {
     if (!project.readApiBaseUrl) {
-      const state = {
-        live: false,
-        checkedAt: new Date().toISOString(),
-      };
-      this.#states.set(project.id, state);
-      return state;
+      return this.#recordObservation(project, false);
     }
 
     const controller = new AbortController();
@@ -65,19 +63,9 @@ export class LivenessMonitor {
         signal: controller.signal,
         headers: { accept: "application/json" },
       });
-      const state = {
-        live: response.ok,
-        checkedAt: new Date().toISOString(),
-      };
-      this.#states.set(project.id, state);
-      return state;
+      return this.#recordObservation(project, response.ok);
     } catch {
-      const state = {
-        live: false,
-        checkedAt: new Date().toISOString(),
-      };
-      this.#states.set(project.id, state);
-      return state;
+      return this.#recordObservation(project, false);
     } finally {
       clearTimeout(timeout);
     }
