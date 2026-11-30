@@ -21,6 +21,42 @@ afterEach(async () => {
 });
 
 describe("project launcher routes", () => {
+  test.each([
+    { scenario: "before a registry refresh", refresh: false },
+    { scenario: "after a registry refresh", refresh: true },
+  ])("manual start after an unmanaged harness exits $scenario", async ({ refresh }) => {
+    const directory = mkdtempSync(join(tmpdir(), "observatory-manual-"));
+    temporaryDirectories.push(directory);
+    const scriptPath = join(directory, "child.ts");
+    await Bun.write(scriptPath, "setInterval(() => {}, 1000);");
+    const entry = project(directory, "manual", {
+      launchCommand: `exec bun ${shellQuote(scriptPath)}`,
+      readApiBaseUrl: "http://manual.test",
+    });
+    let healthStatus = 200;
+    const observatory = createObservatoryApp(registry(directory, [entry]), {
+      fetch: async () => new Response(null, { status: healthStatus }),
+      startLiveness: false,
+      autoLaunch: false,
+    });
+    openApps.push(observatory);
+
+    const projects = () => observatory.app.handle(request("/registry/projects"));
+    expect(await (await projects()).json()).toMatchObject({
+      projects: [{ id: entry.id, live: true, managed: { state: "idle" } }],
+    });
+    healthStatus = 503;
+    if (refresh) {
+      expect(await (await projects()).json()).toMatchObject({
+        projects: [{ id: entry.id, live: false }],
+      });
+    }
+    const launch = await observatory.app.handle(request("/registry/projects/manual/launch", "POST"));
+    expect([launch.status, await launch.json()]).toMatchObject([
+      202, { managed: { state: "starting", pid: expect.any(Number) } },
+    ]);
+  });
+
   test("auto-launches flagged projects when the app starts", async () => {
     const directory = mkdtempSync(join(tmpdir(), "observatory-routes-"));
     temporaryDirectories.push(directory);
