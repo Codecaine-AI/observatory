@@ -179,13 +179,14 @@ export async function fetchActions(
   return requestJson<{ path: string; records: ActionRecord[] }>(
     `/api/actions${query ? `?${query}` : ""}`,
     signal,
+    { offlineMessage: "Observatory API unavailable." },
   );
 }
 
 async function requestJson<T>(
   url: string,
   signal?: AbortSignal,
-  init: RequestInit = {},
+  { offlineMessage = "Harness not running.", ...init }: RequestInit & { offlineMessage?: string } = {},
 ): Promise<T> {
   const headers = new Headers(init.headers);
   if (!headers.has("accept")) headers.set("accept", "application/json");
@@ -195,13 +196,13 @@ async function requestJson<T>(
     signal,
   });
   if (!response.ok) {
-    const message = await responseMessage(response);
+    const message = await responseMessage(response, offlineMessage);
     throw new Error(message ?? `Request failed (${response.status}).`);
   }
   return (await response.json()) as T;
 }
 
-async function responseMessage(response: Response): Promise<string | null> {
+async function responseMessage(response: Response, offlineMessage: string): Promise<string | null> {
   try {
     const body = (await response.json()) as {
       error?: unknown;
@@ -210,7 +211,7 @@ async function responseMessage(response: Response): Promise<string | null> {
     };
     if (typeof body.error === "string") return body.error;
     if (typeof body.message === "string") return body.message;
-    if (body.live === false) return "Harness not running.";
+    if (body.live === false) return offlineMessage;
   } catch {
     // A status-only error is sufficient for non-JSON responses.
   }
