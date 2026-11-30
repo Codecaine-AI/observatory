@@ -130,7 +130,7 @@ export function ProjectSidebar({
                       {project.name}
                     </span>
                     <span
-                      className={`rounded-[2px] border px-1 py-0.5 font-mono text-(length:--ds-font-size-ui-2xs) font-bold uppercase tracking-[0.08em] ${badgeClass(lifecycle.tone)}`}
+                      className={`rounded-[2px] border px-1 py-0.5 font-mono text-(length:--ds-font-size-ui-2xs) font-bold uppercase tracking-[0.08em] ${projectLifecycleBadgeClass(lifecycle.tone)}`}
                     >
                       {lifecycle.label}
                     </span>
@@ -274,7 +274,7 @@ function dotClass(tone: ProjectLifecycleTone): string {
   return "bg-muted-foreground/40";
 }
 
-function badgeClass(tone: ProjectLifecycleTone): string {
+export function projectLifecycleBadgeClass(tone: ProjectLifecycleTone): string {
   if (tone === "success") {
     return "border-status-success-border bg-status-success-fill/30 text-status-success";
   }
