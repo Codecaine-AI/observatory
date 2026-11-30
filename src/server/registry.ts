@@ -189,12 +189,9 @@ export async function loadRegistry(
       : manifest?.dbPath
         ? resolveFrom(directory, manifest.dbPath)
         : join(kernelRoot, "trace.db");
-    const catalogRoots =
-      input.catalogRoots && input.catalogRoots.length > 0
-        ? input.catalogRoots.map((root) => resolveFrom(directory, root))
-        : (manifest?.catalogRoots ?? []).map((root) =>
-            resolveFrom(directory, root),
-          );
+    const catalogRoots = (input.catalogRoots ?? manifest?.catalogRoots ?? []).map(
+      (root) => resolveFrom(directory, root),
+    );
 
     projects.push({
       id: input.id,

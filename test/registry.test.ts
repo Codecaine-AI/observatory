@@ -90,6 +90,30 @@ describe("loadRegistry", () => {
     });
   });
 
+  test("keeps catalog roots empty when the registry explicitly clears manifest roots", async () => {
+    const directory = makeTemporaryDirectory();
+    const kernelRoot = join(directory, ".agent-kernel");
+    await Bun.write(join(kernelRoot, "kernel.json"), JSON.stringify({
+      manifestVersion: 2,
+      kernelId: "fixture-kernel",
+      displayName: "Fixture",
+      piSessionsDir: join(kernelRoot, "pi-sessions"),
+      catalogRoots: [join(directory, "manifest-catalog")],
+    }));
+    const registryPath = join(directory, "registry.json");
+    await Bun.write(registryPath, JSON.stringify({
+      registryVersion: 1,
+      projects: [
+        { id: "fixture", name: "Fixture", kernelRoot, catalogRoots: [] },
+        { id: "inherited", name: "Inherited", kernelRoot },
+      ],
+    }));
+
+    const registry = await loadRegistry(registryPath);
+    expect(registry.projects[1]?.catalogRoots).toEqual([join(directory, "manifest-catalog")]);
+    expect(registry.projects[0]?.catalogRoots).toEqual([]);
+  });
+
   test("accepts a v1 manifest and defaults dbPath beneath kernelRoot", async () => {
     const directory = makeTemporaryDirectory();
     const kernelRoot = join(directory, ".agent-kernel");
