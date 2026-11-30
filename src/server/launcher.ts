@@ -1,23 +1,11 @@
+import type { ManagedProjectStatus } from "../wire";
 import type { LivenessMonitor } from "./liveness";
 import type {
   LoadedRegistry,
   ResolvedRegistryProject,
 } from "./registry";
 
-export type ManagedProjectState =
-  | "idle"
-  | "starting"
-  | "running"
-  | "stopped"
-  | "exited"
-  | "failed";
-
-export interface ManagedProjectStatus {
-  state: ManagedProjectState;
-  pid?: number;
-  exitCode?: number;
-  startedAt?: string;
-}
+export type { ManagedProjectState, ManagedProjectStatus } from "../wire";
 
 interface ProjectLogs {
   projectId: string;
