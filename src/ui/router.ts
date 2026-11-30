@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { parseSessionQuery, parseTokensQuery, parseWorkQuery, parseWorkflowsQuery, sessionQuery, tokensQuery, workQuery, workflowsQuery, type SidebarRoute } from "@codecaine-ai/agent-kernel-viewer-shell";
+import { parseSessionQuery, parseTokensQuery, parseWorkQuery, parseWorkflowsQuery, sessionQuery, tokensQuery, workQuery, workflowsQuery, type RunTarget, type SidebarRoute } from "@codecaine-ai/agent-kernel-viewer-shell";
 
 /**
  * The Observatory pages.
@@ -20,7 +20,7 @@ import { parseSessionQuery, parseTokensQuery, parseWorkQuery, parseWorkflowsQuer
 export type Route =
   | { page: "actions" }
   | { page: "traces"; projectId: string | null }
-  | { page: "runs"; run: { engine: string; runId: string } | null }
+  | { page: "runs"; run: RunTarget | null }
   | SidebarRoute;
 
 /** The route of a URL. `search` is the query, such as `?node=thread:t1`; only the Work and Session routes read it. */
@@ -82,7 +82,7 @@ function decodeSegment(segment: string): string {
  * The Workflows tab holds every run, so the run list `/runs` shows its All
  * runs; one run keeps its page.
  */
-export function serverRoute(route: Route): SidebarRoute | { page: "runs"; run: { engine: string; runId: string } } {
+export function serverRoute(route: Route): SidebarRoute | { page: "runs"; run: RunTarget } {
   if (route.page === "actions" || route.page === "traces") return { page: "work" };
   if (route.page === "runs") return route.run ? { page: "runs", run: route.run } : { page: "workflows" };
   return route;

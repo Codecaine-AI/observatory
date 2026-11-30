@@ -15,6 +15,7 @@ import {
   viewerApiPrefix,
   type RegistryProject,
 } from "../api";
+import { startBoundedPolling } from "../startBoundedPolling";
 
 /** How often the session list is read again. */
 const REFRESH_MS = 30_000;
@@ -52,13 +53,11 @@ export function TracesPage({ project }: TracesPageProps) {
   // when `tracesAvailable` changes. A re-read keeps the selection.
   const loadedProject = useRef<string | null>(null);
 
-  useEffect(() => {
-    let pending: AbortController | null = null;
-    async function readSessions() {
-      if (pending) return;
-      const controller = new AbortController();
-      pending = controller;
-      const timeout = setTimeout(() => controller.abort(new Error("Trace session list timed out.")), LIST_TIMEOUT_MS);
+  useEffect(() => startBoundedPolling({
+    intervalMs: REFRESH_MS,
+    timeoutMs: LIST_TIMEOUT_MS,
+    timeoutMessage: "Trace session list timed out.",
+    beforeRead: () => {
       const quiet = loadedProject.current === project.id;
       if (!quiet) {
         setSessionState({ status: "loading", sessions: [] });
@@ -66,39 +65,27 @@ export function TracesPage({ project }: TracesPageProps) {
         setDetailState({ status: "idle", detail: null });
       }
 
-      try {
-        const body = await fetchTraceSessions(project.id, controller.signal);
-        controller.signal.throwIfAborted();
-        if (!Array.isArray(body.trace_sessions)) {
-          throw new Error("Trace API returned an invalid session list.");
-        }
-        // No auto-select: landing on All Traces shows the list at rest and
-        // the empty detail state until the human picks a trace.
-        loadedProject.current = project.id;
-        setSessionState({ status: "ready", sessions: body.trace_sessions });
-      } catch (cause) {
-        if (pending !== controller) return;
-        // A failed re-read keeps the last list on screen.
-        setSessionState((current) => ({
-          status: "error",
-          sessions: quiet ? current.sessions : [],
-          message: errorMessage(controller.signal.reason ?? cause, "Trace sessions unavailable."),
-        }));
-      } finally {
-        clearTimeout(timeout);
-        pending = null;
+      return quiet;
+    },
+    read: (signal) => fetchTraceSessions(project.id, signal),
+    onSuccess: (body) => {
+      if (!Array.isArray(body.trace_sessions)) {
+        throw new Error("Trace API returned an invalid session list.");
       }
-    }
-
-    void readSessions();
-    const interval = window.setInterval(readSessions, REFRESH_MS);
-    return () => {
-      window.clearInterval(interval);
-      const controller = pending;
-      pending = null;
-      controller?.abort();
-    };
-  }, [project.id, project.tracesAvailable]);
+      // No auto-select: landing on All Traces shows the list at rest and
+      // the empty detail state until the human picks a trace.
+      loadedProject.current = project.id;
+      setSessionState({ status: "ready", sessions: body.trace_sessions });
+    },
+    onError: (cause, quiet) => {
+      // A failed re-read keeps the last list on screen.
+      setSessionState((current) => ({
+        status: "error",
+        sessions: quiet ? current.sessions : [],
+        message: errorMessage(cause, "Trace sessions unavailable."),
+      }));
+    },
+  }), [project.id, project.tracesAvailable]);
 
   useEffect(() => {
     if (!selectedId) {
