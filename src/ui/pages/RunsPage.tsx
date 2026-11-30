@@ -18,7 +18,6 @@ import {
   fetchEngineRuns,
 } from "../api";
 import { startBoundedPolling } from "../startBoundedPolling";
-import { useRefreshTick } from "../useRefreshTick";
 
 interface RunsPageProps {
   /** The open run, from the route; null shows the list. */
@@ -46,7 +45,7 @@ type TraceSpan = ReturnType<typeof reviveEngineRun>["spans"][number];
 const REFRESH_MS = 30_000;
 
 // Allow the server's 130-second ClickHouse request deadline plus response time.
-const RUN_DETAIL_TIMEOUT_MS = 150_000;
+const RUN_READ_TIMEOUT_MS = 150_000;
 
 const rowId = (run: RunTarget): string => `${run.engine}/${run.runId}`;
 
@@ -59,26 +58,27 @@ export function RunsPage({ run, onOpen, detailExtras }: RunsPageProps) {
   const [runState, setRunState] = useState<RunState>({ status: "idle" });
   // A run keeps changing after it starts: its status, and gateway rows that
   // arrive minutes after their calls. Both reads repeat quietly.
-  const tick = useRefreshTick(REFRESH_MS);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const quiet = tick > 0;
-    void fetchEngineRuns(controller.signal)
-      .then((body) => {
+  useEffect(
+    () => startBoundedPolling({
+      intervalMs: REFRESH_MS,
+      timeoutMs: RUN_READ_TIMEOUT_MS,
+      timeoutMessage: "Engine run list read timed out.",
+      beforeRead: () => undefined,
+      read: fetchEngineRuns,
+      onSuccess: (body) => {
         if (!Array.isArray(body.engine_runs)) {
           throw new Error("The engine run API returned an invalid run list.");
         }
         setListState({ status: "ready", runs: body.engine_runs });
-      })
-      .catch((cause: unknown) => {
-        if (controller.signal.aborted) return;
+      },
+      onError: (cause) => {
         const message = errorMessage(cause, "Engine runs unavailable.");
         // A failed re-read keeps the last list on screen.
-        setListState((current) => ({ status: "error", runs: quiet ? current.runs : [], message }));
-      });
-    return () => controller.abort();
-  }, [tick]);
+        setListState((current) => ({ status: "error", runs: current.runs, message }));
+      },
+    }),
+    [],
+  );
 
   const engine = run?.engine ?? null;
   const runId = run?.runId ?? null;
@@ -91,7 +91,7 @@ export function RunsPage({ run, onOpen, detailExtras }: RunsPageProps) {
     let shown = false;
     return startBoundedPolling({
       intervalMs: REFRESH_MS,
-      timeoutMs: RUN_DETAIL_TIMEOUT_MS,
+      timeoutMs: RUN_READ_TIMEOUT_MS,
       timeoutMessage: "Engine run read timed out.",
       beforeRead: () => {
         if (!shown) setRunState({ status: "loading" });
