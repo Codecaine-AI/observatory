@@ -165,6 +165,9 @@ Edit the machine-local `registry.json` and add an entry to `projects`:
 }
 ```
 
+Set `writable` to `true` or `false`. It defaults to `false` when omitted.
+The registry rejects `null` and other non-boolean values for this field.
+
 Relative paths resolve from the directory containing `registry.json`.
 `launchCommand` uses the same base: Observatory passes the command to a
 non-login system shell with the directory containing `registry.json` as its
