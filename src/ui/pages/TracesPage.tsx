@@ -18,6 +18,8 @@ import {
 
 /** How often the session list is read again. */
 const REFRESH_MS = 30_000;
+// Allow a slow list read to span several refresh ticks.
+const LIST_TIMEOUT_MS = 150_000;
 
 interface TracesPageProps {
   project: RegistryProject;
@@ -51,11 +53,12 @@ export function TracesPage({ project }: TracesPageProps) {
   const loadedProject = useRef<string | null>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
-    let reading = false;
+    let pending: AbortController | null = null;
     async function readSessions() {
-      if (reading) return;
-      reading = true;
+      if (pending) return;
+      const controller = new AbortController();
+      pending = controller;
+      const timeout = setTimeout(() => controller.abort(new Error("Trace session list timed out.")), LIST_TIMEOUT_MS);
       const quiet = loadedProject.current === project.id;
       if (!quiet) {
         setSessionState({ status: "loading", sessions: [] });
@@ -65,7 +68,7 @@ export function TracesPage({ project }: TracesPageProps) {
 
       try {
         const body = await fetchTraceSessions(project.id, controller.signal);
-        if (controller.signal.aborted) return;
+        controller.signal.throwIfAborted();
         if (!Array.isArray(body.trace_sessions)) {
           throw new Error("Trace API returned an invalid session list.");
         }
@@ -74,15 +77,16 @@ export function TracesPage({ project }: TracesPageProps) {
         loadedProject.current = project.id;
         setSessionState({ status: "ready", sessions: body.trace_sessions });
       } catch (cause) {
-        if (controller.signal.aborted) return;
+        if (pending !== controller) return;
         // A failed re-read keeps the last list on screen.
         setSessionState((current) => ({
           status: "error",
           sessions: quiet ? current.sessions : [],
-          message: errorMessage(cause, "Trace sessions unavailable."),
+          message: errorMessage(controller.signal.reason ?? cause, "Trace sessions unavailable."),
         }));
       } finally {
-        reading = false;
+        clearTimeout(timeout);
+        pending = null;
       }
     }
 
@@ -90,7 +94,9 @@ export function TracesPage({ project }: TracesPageProps) {
     const interval = window.setInterval(readSessions, REFRESH_MS);
     return () => {
       window.clearInterval(interval);
-      controller.abort();
+      const controller = pending;
+      pending = null;
+      controller?.abort();
     };
   }, [project.id, project.tracesAvailable]);
 

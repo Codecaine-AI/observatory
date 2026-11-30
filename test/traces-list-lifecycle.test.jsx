@@ -56,7 +56,7 @@ async function withTraces(delay, scenario, listResponse = () => Response.json({ 
       throw new Error(`Unexpected request ${url}`);
     }
     listReads.push({ url, signal });
-    return afterDelay(delay, signal, listResponse(listReads.length));
+    return afterDelay(delay, signal, listResponse(listReads.length, signal));
   });
 
   try {
@@ -137,5 +137,20 @@ test("keeps the selected trace open through a failed refresh and the next succes
   }, (read) => {
     if (read === 2) return Response.json({ error: "Fixture list unavailable" }, { status: 500 });
     return Response.json({ trace_sessions: read === 1 ? [firstTrace] : [newTrace, firstTrace] });
+  });
+});
+
+test.each(["headers", "body"])("recovers when the first list read stalls at the %s", async (stage) => {
+  await withTraces(1, async ({ view, advance, render }) => {
+    await render();
+    await advance(1);
+    for (let tick = 0; tick < 7; tick++) await advance(30_000);
+    expect(view.textContent).toContain("First trace");
+  }, (read, signal) => {
+    if (read > 1) return Response.json({ trace_sessions: [firstTrace] });
+    const stalled = () => new Promise((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+    return stage === "headers" ? stalled() : { ok: true, json: stalled };
   });
 });
