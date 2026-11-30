@@ -145,9 +145,15 @@ export const ENGINE_RUNS_API_PREFIX = "/api";
 /** The prefix the viewer appends kernel paths to, for the kernel spans of an engine run. */
 export const ARCHON_HOME_KERNEL_PREFIX = "/api/archon-home";
 
+const OBSERVATORY_API_OFFLINE_MESSAGE = "Observatory API unavailable.";
+
 /** The engine runs of the Archon home, newest first. */
 export async function fetchEngineRuns(signal?: AbortSignal): Promise<EngineRunListResponse> {
-  return requestJson<EngineRunListResponse>(`${ENGINE_RUNS_API_PREFIX}/engine-runs`, signal);
+  return requestJson<EngineRunListResponse>(
+    `${ENGINE_RUNS_API_PREFIX}/engine-runs`,
+    signal,
+    { offlineMessage: OBSERVATORY_API_OFFLINE_MESSAGE },
+  );
 }
 
 /** One engine run as a span tree (wire form: times are ISO strings). */
@@ -159,6 +165,7 @@ export async function fetchEngineRun(
   return requestJson<EngineRunResponse>(
     `${ENGINE_RUNS_API_PREFIX}/engine-runs/${encodeURIComponent(engine)}/${encodeURIComponent(runId)}`,
     signal,
+    { offlineMessage: OBSERVATORY_API_OFFLINE_MESSAGE },
   );
 }
 
@@ -179,7 +186,7 @@ export async function fetchActions(
   return requestJson<{ path: string; records: ActionRecord[] }>(
     `/api/actions${query ? `?${query}` : ""}`,
     signal,
-    { offlineMessage: "Observatory API unavailable." },
+    { offlineMessage: OBSERVATORY_API_OFFLINE_MESSAGE },
   );
 }
 
