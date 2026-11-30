@@ -74,6 +74,7 @@ function spawnLaunchCommand(command: string, cwd: string) {
 type LauncherProcess = ReturnType<typeof spawnLaunchCommand>;
 
 interface ProjectRecord {
+  readonly project: ResolvedRegistryProject;
   status: ManagedProjectStatus;
   process: LauncherProcess | null;
   stopping: boolean;
@@ -89,7 +90,6 @@ interface ProjectRecord {
  * paths use the same base as the registry's other path-like fields.
  */
 export class ProjectLauncher {
-  readonly #projects = new Map<string, ResolvedRegistryProject>();
   readonly #records = new Map<string, ProjectRecord>();
   readonly #registryDirectory: string;
   readonly #liveness: LivenessMonitor;
@@ -115,8 +115,8 @@ export class ProjectLauncher {
     this.#maxLogLines = options.maxLogLines ?? 200;
 
     for (const project of registry.projects) {
-      this.#projects.set(project.id, project);
       this.#records.set(project.id, {
+        project,
         status: { state: "idle" },
         process: null,
         stopping: false,
@@ -143,8 +143,8 @@ export class ProjectLauncher {
     if (this.#closed) {
       throw new LauncherError("closed", "Project launcher is closed");
     }
-    const project = this.#project(projectId);
     const record = this.#record(projectId);
+    const { project } = record;
     if (!project.launchCommand) {
       throw new LauncherError(
         "no_launch_command",
@@ -202,18 +202,16 @@ export class ProjectLauncher {
     const stdoutCapture = this.#captureStream(record, "stdout", child.stdout);
     const stderrCapture = this.#captureStream(record, "stderr", child.stderr);
     void this.#watchExit(
-      project,
       record,
       child,
       stdoutCapture,
       stderrCapture,
     );
-    void this.#waitUntilLive(project, record, child);
+    void this.#waitUntilLive(record, child);
     return { ...record.status };
   }
 
   async stop(projectId: string): Promise<ManagedProjectStatus> {
-    this.#project(projectId);
     const record = this.#record(projectId);
     const child = record.process;
     if (!child || record.stopping) {
@@ -236,7 +234,7 @@ export class ProjectLauncher {
   }
 
   autoLaunch(): void {
-    for (const project of this.#projects.values()) {
+    for (const { project } of this.#records.values()) {
       if (!project.autoLaunch) continue;
       void this.start(project.id).catch((error: unknown) => {
         // An already-live harness is the expected no-double-launch path.
@@ -273,17 +271,6 @@ export class ProjectLauncher {
       await Promise.allSettled(stops);
     })();
     return this.#stopAllPromise;
-  }
-
-  #project(projectId: string): ResolvedRegistryProject {
-    const project = this.#projects.get(projectId);
-    if (!project) {
-      throw new LauncherError(
-        "unknown_project",
-        `Registry project ${projectId} not found`,
-      );
-    }
-    return project;
   }
 
   #record(projectId: string): ProjectRecord {
@@ -335,7 +322,6 @@ export class ProjectLauncher {
   }
 
   async #watchExit(
-    project: ResolvedRegistryProject,
     record: ProjectRecord,
     child: LauncherProcess,
     stdoutCapture: Promise<void>,
@@ -350,11 +336,10 @@ export class ProjectLauncher {
       exitCode,
       startedAt: record.status.startedAt,
     };
-    this.#liveness.markOffline(project.id);
+    this.#liveness.markOffline(record.project.id);
   }
 
   async #waitUntilLive(
-    project: ResolvedRegistryProject,
     record: ProjectRecord,
     child: LauncherProcess,
   ): Promise<void> {
@@ -368,7 +353,7 @@ export class ProjectLauncher {
     ) {
       await sleep(delayMs);
       if (record.process !== child || record.status.state !== "starting") return;
-      const state = await this.#liveness.probe(project);
+      const state = await this.#liveness.probe(record.project);
       if (record.process !== child || record.status.state !== "starting") return;
       if (state.live) {
         record.status = {
