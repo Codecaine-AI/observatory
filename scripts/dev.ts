@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 
 const repoRoot = resolve(import.meta.dir, "..");
-const apiPort = String(Bun.env.PORT ?? "4890");
+const apiPort = String(Bun.env.OBSERVATORY_API_PORT ?? Bun.env.PORT ?? "4890");
 const uiPort = String(Bun.env.FRONTEND_PORT ?? "4891");
 
 const api = Bun.spawn(["bun", "run", "api"], {
