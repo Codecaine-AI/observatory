@@ -26,9 +26,18 @@ import {
   type GatewayAdapterOptions,
 } from "@codecaine-ai/agent-kernel-viewer-read-service";
 
-import { OBSERVATORY_MODE, type ObservatoryMode } from "../wire";
+import {
+  ARCHON_HOME_KERNEL_PREFIX,
+  ENGINE_RUNS_API_PREFIX,
+  OBSERVATORY_MODE,
+  type ObservatoryMode,
+} from "../wire";
 
-export type { ObservatoryMode } from "../wire";
+export {
+  ARCHON_HOME_KERNEL_PREFIX,
+  ENGINE_RUNS_API_PREFIX,
+  type ObservatoryMode,
+} from "../wire";
 
 /**
  * Engine runs: the runs of the workflow engine in one Archon home, read
@@ -77,11 +86,6 @@ export type { ObservatoryMode } from "../wire";
  * The call reads of both route sets share 1 block cache, with the byte budget
  * of OBSERVATORY_BLOCK_CACHE_MB.
  */
-
-/** The prefix the viewer appends `/engine-runs/...` to. The Session routes share it. */
-export const ENGINE_RUNS_API_PREFIX = "/api";
-/** The prefix the viewer appends kernel paths such as `/kernel/blobs/:hash` to. */
-export const ARCHON_HOME_KERNEL_PREFIX = "/api/archon-home";
 
 /** The defaults of the `traces-sql` wrapper: its URL and its read-only user. */
 const DEFAULT_TRACES_SQL_URL = "https://traces-sql.lascari.dev/";

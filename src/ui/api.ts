@@ -11,14 +11,24 @@ import type {
 } from "@codecaine-ai/agent-kernel-viewer-read-service/wire";
 
 import {
+  ENGINE_RUNS_API_PREFIX,
+  MANAGED_PROJECT_STATES,
   OBSERVATORY_HEALTH_PATH,
   OBSERVATORY_MODE,
   REGISTRY_KERNELS_PATH,
   REGISTRY_PROJECTS_PATH,
+  type ManagedProjectState,
+  type ManagedProjectStatus,
   type ObservatoryMode,
 } from "../wire";
 
-export type { ObservatoryMode } from "../wire";
+export {
+  ARCHON_HOME_KERNEL_PREFIX,
+  ENGINE_RUNS_API_PREFIX,
+  type ManagedProjectState,
+  type ManagedProjectStatus,
+  type ObservatoryMode,
+} from "../wire";
 
 export type ActionRecord = StoredRecord;
 
@@ -35,21 +45,6 @@ export interface RegistryProject {
   dbPath?: string;
   readApiBaseUrl?: string;
   viewerBaseUrl?: string | null;
-}
-
-export type ManagedProjectState =
-  | "idle"
-  | "starting"
-  | "running"
-  | "stopped"
-  | "exited"
-  | "failed";
-
-export interface ManagedProjectStatus {
-  state: ManagedProjectState;
-  pid?: number;
-  exitCode?: number;
-  startedAt?: string;
 }
 
 interface RegistryProjectsResponse {
@@ -159,12 +154,6 @@ export async function fetchObservatoryMode(signal?: AbortSignal): Promise<Observ
   return body.mode === OBSERVATORY_MODE.server ? OBSERVATORY_MODE.server : OBSERVATORY_MODE.local;
 }
 
-/** The prefix the viewer appends `/engine-runs/...` to (gateway call content). */
-export const ENGINE_RUNS_API_PREFIX = "/api";
-
-/** The prefix the viewer appends kernel paths to, for the kernel spans of an engine run. */
-export const ARCHON_HOME_KERNEL_PREFIX = "/api/archon-home";
-
 /** The engine runs of the Archon home, newest first. */
 export async function fetchEngineRuns(signal?: AbortSignal): Promise<EngineRunListResponse> {
   return requestJson<EngineRunListResponse>(
@@ -264,14 +253,7 @@ function normalizeProject(value: RegistryProject): RegistryProject {
   };
 }
 
-const MANAGED_STATES = new Set<ManagedProjectState>([
-  "idle",
-  "starting",
-  "running",
-  "stopped",
-  "exited",
-  "failed",
-]);
+const MANAGED_STATES = new Set<ManagedProjectState>(MANAGED_PROJECT_STATES);
 
 function normalizeManagedStatus(value: unknown): ManagedProjectStatus {
   if (!value || typeof value !== "object") return { state: "idle" };
