@@ -176,14 +176,12 @@ export async function loadRegistry(
     }
     seen.add(input.id);
 
-    const configuredKernelRoot = resolveFrom(directory, input.kernelRoot);
-    const manifest = await readManifest(configuredKernelRoot);
-    const manifestKernelRoot = manifest?.kernelRoot
-      ? resolveFrom(directory, manifest.kernelRoot)
-      : configuredKernelRoot;
+    const kernelRoot = resolveFrom(directory, input.kernelRoot);
+    const manifest = await readManifest(kernelRoot);
+    // Keep rejecting malformed manifest paths even though the registry sets the root.
+    if (manifest?.kernelRoot) resolveFrom(directory, manifest.kernelRoot);
     // Registry values are authoritative. The v2 manifest only fills fields
     // omitted from the machine-local registry.
-    const kernelRoot = configuredKernelRoot || manifestKernelRoot;
     const dbPath = input.dbPath
       ? resolveFrom(directory, input.dbPath)
       : manifest?.dbPath
