@@ -15,7 +15,6 @@ import {
   viewerApiPrefix,
   type RegistryProject,
 } from "../api";
-import { useRefreshTick } from "../useRefreshTick";
 
 /** How often the session list is read again. */
 const REFRESH_MS = 30_000;
@@ -49,20 +48,24 @@ export function TracesPage({ project }: TracesPageProps) {
   // New traces keep arriving while the page is open, and the trace database
   // can appear after the page opens. The list is read again on a timer and
   // when `tracesAvailable` changes. A re-read keeps the selection.
-  const tick = useRefreshTick(REFRESH_MS);
   const loadedProject = useRef<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    const quiet = loadedProject.current === project.id;
-    if (!quiet) {
-      setSessionState({ status: "loading", sessions: [] });
-      setSelectedId(null);
-      setDetailState({ status: "idle", detail: null });
-    }
+    let reading = false;
+    async function readSessions() {
+      if (reading) return;
+      reading = true;
+      const quiet = loadedProject.current === project.id;
+      if (!quiet) {
+        setSessionState({ status: "loading", sessions: [] });
+        setSelectedId(null);
+        setDetailState({ status: "idle", detail: null });
+      }
 
-    void fetchTraceSessions(project.id, controller.signal)
-      .then((body) => {
+      try {
+        const body = await fetchTraceSessions(project.id, controller.signal);
+        if (controller.signal.aborted) return;
         if (!Array.isArray(body.trace_sessions)) {
           throw new Error("Trace API returned an invalid session list.");
         }
@@ -70,8 +73,7 @@ export function TracesPage({ project }: TracesPageProps) {
         // the empty detail state until the human picks a trace.
         loadedProject.current = project.id;
         setSessionState({ status: "ready", sessions: body.trace_sessions });
-      })
-      .catch((cause: unknown) => {
+      } catch (cause) {
         if (controller.signal.aborted) return;
         // A failed re-read keeps the last list on screen.
         setSessionState((current) => ({
@@ -79,10 +81,18 @@ export function TracesPage({ project }: TracesPageProps) {
           sessions: quiet ? current.sessions : [],
           message: errorMessage(cause, "Trace sessions unavailable."),
         }));
-      });
+      } finally {
+        reading = false;
+      }
+    }
 
-    return () => controller.abort();
-  }, [project.id, project.tracesAvailable, tick]);
+    void readSessions();
+    const interval = window.setInterval(readSessions, REFRESH_MS);
+    return () => {
+      window.clearInterval(interval);
+      controller.abort();
+    };
+  }, [project.id, project.tracesAvailable]);
 
   useEffect(() => {
     if (!selectedId) {
