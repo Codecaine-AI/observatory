@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
-export interface RegistryProjectInput {
+interface RegistryProjectInput {
   id: string;
   name: string;
   kernelRoot: string;
@@ -15,12 +15,12 @@ export interface RegistryProjectInput {
   writable?: boolean;
 }
 
-export interface RegistryFile {
+interface RegistryFile {
   registryVersion: 1;
   projects: RegistryProjectInput[];
 }
 
-export interface KernelManifest {
+interface KernelManifest {
   manifestVersion?: 1 | 2;
   kernelId: string;
   displayName: string;
