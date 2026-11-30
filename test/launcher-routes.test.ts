@@ -110,8 +110,9 @@ describe("project launcher routes", () => {
         readApiBaseUrl: "http://offline.test",
       }),
     ];
+    let externalLive = false;
     const fetchMock: FetchLike = async (input) =>
-      String(input).startsWith("http://live.test")
+      externalLive || String(input).startsWith("http://live.test")
         ? Response.json({ status: "ok" })
         : new Response("offline", { status: 503 });
     const observatory = createObservatoryApp(
@@ -176,6 +177,14 @@ describe("project launcher routes", () => {
     expect(await post(observatory, "/registry/projects/live/stop")).toBe(409);
     expect(await post(observatory, "/registry/projects/managed/stop")).toBe(200);
     expect(await post(observatory, "/registry/projects/managed/stop")).toBe(409);
+
+    const stopped = observatory.launcher.status("managed");
+    expect(stopped.state).toBe("stopped");
+    expect(typeof stopped.startedAt).toBe("string");
+    externalLive = true;
+    expect((await observatory.app.handle(request("/registry/projects"))).status).toBe(200);
+    expect(await post(observatory, "/registry/projects/managed/launch")).toBe(409);
+    expect(observatory.launcher.status("managed")).toEqual(stopped);
   });
 });
 

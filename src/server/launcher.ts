@@ -164,10 +164,11 @@ export class ProjectLauncher {
       );
     }
     // Mark before the preflight probe so concurrent requests cannot both spawn.
+    const previousStatus = record.status;
     record.status = { state: "starting" };
     const preflight = await this.#liveness.probe(project);
     if (preflight.live) {
-      record.status = { state: "idle" };
+      record.status = previousStatus;
       throw new LauncherError(
         "already_live",
         `Registry project ${projectId} is already live outside Observatory`,
