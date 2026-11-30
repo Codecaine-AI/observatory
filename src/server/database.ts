@@ -1,99 +1,60 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 
 import {
-  listSessionContainersWithStats,
   openKernelDatabaseReadOnly,
   type KernelDatabaseHandle,
 } from "@codecaine-ai/agent-kernel-db";
 import {
   createContainerReadService,
   type KernelReadApiService,
-  type KernelSessionContainerSummary,
 } from "@codecaine-ai/agent-kernel";
 import type { KernelTraceReadQuery } from "@codecaine-ai/agent-kernel/read-api";
 
 import type { ResolvedRegistryProject } from "./registry";
 
 export class ProjectDatabaseManager {
-  readonly #handles = new Map<string, KernelDatabaseHandle>();
-  readonly #services = new Map<string, KernelReadApiService>();
+  readonly #databases = new Map<string, {
+    device: number;
+    inode: number;
+    handle: KernelDatabaseHandle;
+    service: KernelReadApiService;
+  }>();
 
   getService(project: ResolvedRegistryProject): KernelReadApiService | null {
-    const cached = this.#services.get(project.id);
-    if (cached) return cached;
-
-    let handle = this.#handles.get(project.id);
-    if (!handle) {
-      if (!existsSync(project.dbPath)) return null;
-      handle = openKernelDatabaseReadOnly(project.dbPath);
-      this.#handles.set(project.id, handle);
+    const file = statSync(project.dbPath, { throwIfNoEntry: false });
+    const cached = this.#databases.get(project.id);
+    if (cached) {
+      if (file && cached.device === file.dev && cached.inode === file.ino) {
+        return cached.service;
+      }
+      cached.handle.close();
+      this.#databases.delete(project.id);
     }
+    if (!file) return null;
+
+    const handle = openKernelDatabaseReadOnly(project.dbPath);
     const standard = createContainerReadService({ db: handle.db });
     const service: KernelReadApiService = {
       ...standard,
       async listSessionContainers(query: KernelTraceReadQuery = {}) {
-        const [sessionList, layoutRows] = await Promise.all([
-          standard.listSessionContainers(query),
-          listSessionContainersWithStats(handle.db, {
-            kind: "layout-session",
-            limit: query.limit ?? 100,
-          }),
-        ]);
-        const layoutSessions = layoutRows.map(
-          ({
-            container,
-            piSessionCount,
-            eventCount,
-            latestEventAt,
-          }): KernelSessionContainerSummary => {
-            const metadata =
-              (container.metadata as Record<string, unknown> | null) ?? {};
-            const topic =
-              metadataString(metadata, "topic")
-              ?? metadataString(metadata, "instruction")
-              ?? container.label
-              ?? null;
-            return {
-              id: container.id,
-              containerId: container.id,
-              kind: container.kind,
-              label: container.label ?? container.id,
-              topic,
-              status: container.status,
-              phase: container.phase ?? null,
-              createdAt: container.createdAt,
-              updatedAt:
-                latestEventAt
-                ?? container.endedAt
-                ?? container.startedAt
-                ?? container.createdAt,
-              piSessionCount,
-              eventCount,
-              latestEventAt,
-              metadata,
-              engine: container.engine ?? null,
-              runId: container.run_id ?? null,
-              nodePath: container.node_path ?? null,
-              invocationId: container.invocation_id ?? null,
-              attemptId: container.attempt_id ?? null,
-              loopPath: container.loop_path ?? null,
-            };
-          },
-        );
+        // The kernel defaults to ordinary sessions. Observatory also lists layouts.
+        const queries = query.kind || query.engine || query.runId
+          ? [query]
+          : [query, { ...query, kind: "layout-session" }];
+        const lists = await Promise.all(queries.map(q => standard.listSessionContainers(q)));
+        const sessions = lists.flatMap(list => list.trace_sessions).map(session => {
+          if (session.kind !== "layout-session") return session;
+          const topic = metadataString(session.metadata, "topic")
+            ?? metadataString(session.metadata, "instruction")
+            ?? session.topic;
+          return { ...session, topic };
+        });
+        sessions.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
         const limit = Math.max(1, Math.min(query.limit ?? 100, 500));
-        return {
-          trace_sessions: [
-            ...sessionList.trace_sessions,
-            ...layoutSessions,
-          ]
-            .sort((a, b) =>
-              (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""),
-            )
-            .slice(0, limit),
-        };
+        return { trace_sessions: sessions.slice(0, limit) };
       },
     };
-    this.#services.set(project.id, service);
+    this.#databases.set(project.id, { handle, service, device: file.dev, inode: file.ino });
     return service;
   }
 
@@ -102,11 +63,10 @@ export class ProjectDatabaseManager {
   }
 
   close(): void {
-    for (const handle of this.#handles.values()) {
+    for (const { handle } of this.#databases.values()) {
       handle.close();
     }
-    this.#handles.clear();
-    this.#services.clear();
+    this.#databases.clear();
   }
 }
 

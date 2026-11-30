@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -497,6 +497,19 @@ describe("local read-only trace routes", () => {
       ],
     });
 
+    const filteredSessions = async (kind: string) => {
+      const response = await app.handle(new Request(`${base}/trace-sessions?kind=${kind}`));
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    expect({
+      ordinary: await filteredSessions("session"),
+      layout: await filteredSessions("layout-session"),
+    }).toEqual({
+      ordinary: { trace_sessions: [] },
+      layout: { trace_sessions: [expect.objectContaining({ id: "session-1" })] },
+    });
+
     for (const path of [
       "/trace-sessions/session-1",
       "/containers/session-1/trace",
@@ -515,6 +528,57 @@ describe("local read-only trace routes", () => {
     expect(blobResponse.status).toBe(200);
     expect(blobResponse.headers.get("content-type")).toBe("text/plain");
     expect(await blobResponse.text()).toBe("fixture");
+
+    renameSync(dbPath, join(directory, "archived.db"));
+    const missingDetail = await app.handle(new Request(`${base}/trace-sessions/session-1`));
+    const missingList = await app.handle(new Request(`${base}/trace-sessions`));
+    expect({
+      detailStatus: missingDetail.status,
+      listStatus: missingList.status,
+      list: await missingList.json(),
+    }).toEqual({
+      detailStatus: 404,
+      listStatus: 200,
+      list: { trace_sessions: [] },
+    });
+  });
+
+  test("filters tagged trace containers across kinds", async () => {
+    const entry = project();
+    const writer = openKernelDatabase({ path: entry.dbPath });
+    await ensureKernelObservabilitySchema(writer.db);
+    for (const [id, kind, runId] of [
+      ["layout", "layout-session", "run-a"],
+      ["step", "step", "run-b"],
+    ] as const) {
+      await writer.db.insert(containers).values({
+        id, kind, kernelId: entry.kernelId, appKey: [id], engine: "fixture",
+        run_id: runId, metadata: { instruction: "Arrange" },
+        createdAt: "2026-07-30T12:00:00.000Z",
+      });
+    }
+    writer.close();
+    const { app } = buildApp(entry, async () => Response.json({ status: "ok" }));
+    const list = async (query: string) => {
+      const response = await app.handle(new Request(
+        `http://observatory/registry/kernels/fixture/kernel/trace-sessions?${query}`,
+      ));
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const layout = expect.objectContaining({ id: "layout", topic: "Arrange" });
+    const step = expect.objectContaining({ id: "step" });
+    expect({
+      engine: await list("engine=other"),
+      run: await list("run_id=run-b"),
+      intersection: await list("engine=fixture&run_id=run-a"),
+      kind: await list("kind=step&run_id=run-a"),
+    }).toEqual({
+      engine: { trace_sessions: [] },
+      run: { trace_sessions: [step] },
+      intersection: { trace_sessions: [layout] },
+      kind: { trace_sessions: [] },
+    });
   });
 
   test("treats a missing database as no traces yet", async () => {
