@@ -46,6 +46,8 @@ interface RegistryProjectsResponse {
   projects: RegistryProject[];
 }
 
+const OBSERVATORY_API_OFFLINE_MESSAGE = "Observatory API unavailable.";
+
 /**
  * The shared viewer packages append viewer-core paths such as
  * `/kernel/blobs/:hash` themselves. This prefix therefore stops before
@@ -59,6 +61,7 @@ export async function fetchRegistryProjects(signal?: AbortSignal): Promise<Regis
   const body = await requestJson<RegistryProjectsResponse | RegistryProject[]>(
     "/registry/projects",
     signal,
+    { offlineMessage: OBSERVATORY_API_OFFLINE_MESSAGE },
   );
   const projects = Array.isArray(body) ? body : body.projects;
   if (!Array.isArray(projects)) {
@@ -74,7 +77,7 @@ export async function launchRegistryProject(
   const body = await requestJson<{ managed: ManagedProjectStatus }>(
     `/registry/projects/${encodeURIComponent(projectId)}/launch`,
     signal,
-    { method: "POST" },
+    { method: "POST", offlineMessage: OBSERVATORY_API_OFFLINE_MESSAGE },
   );
   return normalizeManagedStatus(body.managed);
 }
@@ -86,7 +89,7 @@ export async function stopRegistryProject(
   const body = await requestJson<{ managed: ManagedProjectStatus }>(
     `/registry/projects/${encodeURIComponent(projectId)}/stop`,
     signal,
-    { method: "POST" },
+    { method: "POST", offlineMessage: OBSERVATORY_API_OFFLINE_MESSAGE },
   );
   return normalizeManagedStatus(body.managed);
 }
@@ -98,6 +101,7 @@ export async function fetchProjectLogs(
   const body = await requestJson<{ lines?: unknown }>(
     `/registry/projects/${encodeURIComponent(projectId)}/logs`,
     signal,
+    { offlineMessage: OBSERVATORY_API_OFFLINE_MESSAGE },
   );
   if (!Array.isArray(body.lines) || !body.lines.every((line) => typeof line === "string")) {
     throw new Error("Project logs returned an invalid response.");
@@ -153,8 +157,6 @@ export const ENGINE_RUNS_API_PREFIX = "/api";
 
 /** The prefix the viewer appends kernel paths to, for the kernel spans of an engine run. */
 export const ARCHON_HOME_KERNEL_PREFIX = "/api/archon-home";
-
-const OBSERVATORY_API_OFFLINE_MESSAGE = "Observatory API unavailable.";
 
 /** The engine runs of the Archon home, newest first. */
 export async function fetchEngineRuns(signal?: AbortSignal): Promise<EngineRunListResponse> {
