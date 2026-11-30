@@ -142,6 +142,9 @@ function validateProject(
   ) {
     throw new Error(`projects[${index}].autoLaunch must be a boolean`);
   }
+  if (input.writable !== undefined && typeof input.writable !== "boolean") {
+    throw new Error(`projects[${index}].writable must be a boolean`);
+  }
   return input;
 }
 

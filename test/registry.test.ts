@@ -145,6 +145,37 @@ describe("loadRegistry", () => {
     expect(registry.projects[0]?.autoLaunch).toBe(false);
   });
 
+  test("preserves writable booleans and defaults an omitted flag to false", async () => {
+    const registryPath = join(makeTemporaryDirectory(), "registry.json");
+    await Bun.write(registryPath, JSON.stringify({
+      registryVersion: 1,
+      projects: [
+        { id: "enabled", name: "Enabled", kernelRoot: "./enabled", writable: true },
+        { id: "disabled", name: "Disabled", kernelRoot: "./disabled", writable: false },
+        { id: "default", name: "Default", kernelRoot: "./default" },
+      ],
+    }));
+
+    const registry = await loadRegistry(registryPath);
+    expect(registry.projects.map((project) => project.writable)).toEqual([true, false, false]);
+  });
+
+  test.each([
+    ["string", "false"],
+    ["number", 0],
+    ["array", []],
+    ["object", {}],
+    ["null", null],
+  ] as const)("rejects a writable flag set to %s", async (_kind, writable) => {
+    const registryPath = join(makeTemporaryDirectory(), "registry.json");
+    await Bun.write(registryPath, JSON.stringify({
+      registryVersion: 1,
+      projects: [{ id: "fixture", name: "Fixture", kernelRoot: "./kernel", writable }],
+    }));
+
+    await expect(loadRegistry(registryPath)).rejects.toThrow(/writable.*boolean/);
+  });
+
   test("rejects duplicate project ids", async () => {
     const directory = makeTemporaryDirectory();
     const registryPath = join(directory, "registry.json");
