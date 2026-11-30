@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 
 import {
   defaultPath,
-  openActionLog,
+  openActionLogReadOnly,
   type Query,
   type StoredRecord,
 } from "@codecaine-ai/action-log";
@@ -38,7 +38,7 @@ export function readActions(params: URLSearchParams): ActionsResponse {
   if (limit) filter.limit = Number(limit);
 
   if (!existsSync(path)) return { path, records: [] };
-  const log = openActionLog({ path });
+  const log = openActionLogReadOnly(path);
   try {
     return { path, records: log.query(filter) };
   } finally {
