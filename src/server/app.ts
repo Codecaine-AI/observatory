@@ -1,9 +1,6 @@
 import { Elysia } from "elysia";
 
-import {
-  createKernelTraceReadApi,
-  type KernelTraceReadQuery,
-} from "@codecaine-ai/agent-kernel/read-api";
+import { createKernelTraceReadApi } from "@codecaine-ai/agent-kernel/read-api";
 
 import { readActions } from "./actions";
 import { ProjectDatabaseManager } from "./database";
@@ -23,11 +20,9 @@ import {
   ProjectLauncher,
   type ProjectLauncherOptions,
 } from "./launcher";
+import { optionalReadService } from "./optional-read-service";
 import { proxyKernelRequest } from "./proxy";
-import type {
-  LoadedRegistry,
-  ResolvedRegistryProject,
-} from "./registry";
+import type { LoadedRegistry } from "./registry";
 
 export interface CreateObservatoryAppOptions {
   fetch?: FetchLike;
@@ -71,33 +66,6 @@ function isWriteGatedKernelPath(path: string): boolean {
     || path === "prompt-edit-sessions"
     || path.startsWith("prompt-edit-sessions/")
   );
-}
-
-function missingDatabaseService(
-  databases: ProjectDatabaseManager,
-  project: ResolvedRegistryProject,
-) {
-  const queryService = () => databases.getService(project);
-  return {
-    async getContainerTrace(containerId: string, query: KernelTraceReadQuery) {
-      return (await queryService()?.getContainerTrace(containerId, query)) ?? null;
-    },
-    async listSessionContainers(query: KernelTraceReadQuery) {
-      return (
-        (await queryService()?.listSessionContainers?.(query)) ?? {
-          trace_sessions: [],
-        }
-      );
-    },
-    async getBlob(hash: string) {
-      return (await queryService()?.getBlob?.(hash)) ?? null;
-    },
-    async getRunTurnContext(runId: string, turnNumber: number) {
-      return (
-        (await queryService()?.getRunTurnContext?.(runId, turnNumber)) ?? null
-      );
-    },
-  };
 }
 
 export function createObservatoryApp(
@@ -144,7 +112,7 @@ export function createObservatoryApp(
   } else {
     for (const project of registry.projects) {
       const traceApi = createKernelTraceReadApi(
-        missingDatabaseService(databases, project),
+        optionalReadService(() => databases.getService(project)),
         { prefix: `/registry/kernels/${project.id}/kernel` },
       );
       app = app.use(traceApi as unknown as Elysia);
