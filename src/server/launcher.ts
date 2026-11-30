@@ -339,16 +339,16 @@ export class ProjectLauncher {
   ): Promise<void> {
     const deadline = Date.now() + this.#startTimeoutMs;
     let delayMs = this.#initialPollDelayMs;
-
-    while (
-      Date.now() < deadline
-      && record.process === child
+    const canContinueStartup = () =>
+      record.process === child
       && record.status.state === "starting"
-    ) {
+      && !record.stopping;
+
+    while (Date.now() < deadline && canContinueStartup()) {
       await sleep(delayMs);
-      if (record.process !== child || record.status.state !== "starting") return;
+      if (!canContinueStartup()) return;
       const state = await this.#liveness.probe(record.project);
-      if (record.process !== child || record.status.state !== "starting") return;
+      if (!canContinueStartup()) return;
       if (state.live) {
         record.status = {
           state: "running",
@@ -360,7 +360,7 @@ export class ProjectLauncher {
       delayMs = Math.min(delayMs * 2, this.#maxPollDelayMs);
     }
 
-    if (record.process !== child || record.status.state !== "starting") return;
+    if (!canContinueStartup()) return;
     this.#appendLine(
       record,
       "supervisor",
