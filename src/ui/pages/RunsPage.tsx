@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   reviveEngineRun,
   type EngineRunListResponse,
@@ -82,35 +82,41 @@ export function RunsPage({ run, onOpen, detailExtras }: RunsPageProps) {
 
   const engine = run?.engine ?? null;
   const runId = run?.runId ?? null;
-  /** The run whose tree is on screen, so a re-read of it does not blank the tree. */
-  const shownRun = useRef<string | null>(null);
   useEffect(() => {
     if (!engine || !runId) {
-      shownRun.current = null;
       setRunState({ status: "idle" });
       return;
     }
-    const key = rowId({ engine, runId });
-    const quiet = shownRun.current === key;
+
+    // A selection owns its pending read. Refresh ticks skip it until it settles.
     const controller = new AbortController();
-    if (!quiet) {
-      // Another run replaces the tree on screen: until this read succeeds,
-      // no run is shown, so a return to the old run is a full read too.
-      shownRun.current = null;
-      setRunState({ status: "loading" });
-    }
-    void fetchEngineRun(engine, runId, controller.signal)
-      .then((body) => {
+    let pending = false;
+    let shown = false;
+    const refresh = async () => {
+      if (pending) return;
+      pending = true;
+      if (!shown) setRunState({ status: "loading" });
+      try {
+        const body = await fetchEngineRun(engine, runId, controller.signal);
+        if (controller.signal.aborted) return;
         const revived = reviveEngineRun(body);
-        shownRun.current = key;
+        shown = true;
         setRunState({ status: "ready", run: revived.run, spans: revived.spans });
-      })
-      .catch((cause: unknown) => {
-        if (controller.signal.aborted || quiet) return;
-        setRunState({ status: "error", message: errorMessage(cause, "Engine run unavailable.") });
-      });
-    return () => controller.abort();
-  }, [engine, runId, tick]);
+      } catch (cause) {
+        if (!controller.signal.aborted && !shown) {
+          setRunState({ status: "error", message: errorMessage(cause, "Engine run unavailable.") });
+        }
+      } finally {
+        pending = false;
+      }
+    };
+    void refresh();
+    const interval = window.setInterval(refresh, REFRESH_MS);
+    return () => {
+      window.clearInterval(interval);
+      controller.abort();
+    };
+  }, [engine, runId]);
 
   const rows = useMemo<TraceWorkspaceRow[]>(
     () =>
