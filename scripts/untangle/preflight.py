@@ -2,7 +2,6 @@
 
 import errno
 import json
-import re
 import shutil
 import socket
 import subprocess
@@ -20,7 +19,6 @@ CLASSES = {
     "disabled-port": {"OBSERVATORY_API_PORT", "PORT", "FRONTEND_PORT"},
     "omit": {"TRACES_SQL_PASSWORD", "TRACES_SQL_USER", "AI_AGENT", "T3CODE_THREAD_ID", "ComSpec", "HOST", "HOSTNAME"},
     "constant": {"OBSERVATORY_MODE", "OBSERVATORY_BLOCK_CACHE_MB", "OBSERVATORY_HOST_TIME_ZONE"},
-    "not-env": {"SIGTERM", "SIGINT"},
 }
 
 
@@ -28,12 +26,10 @@ def check_sources():
     files = list((REPO / "src").rglob("*.ts*"))
     files += [p for p in (REPO / "scripts").rglob("*.ts*") if HERE not in p.parents]
     files.append(REPO / "node_modules/@codecaine-ai/action-log/src/log.ts")
-    reads = set()
-    for path in files:
-        source = path.read_text()
-        for pattern in (r"\benv\s*\.\s*(\w+)", r"""\benv\s*\[\s*["'](\w+)["']""",
-                        r"""\b\w+\s*\(\s*["']([A-Z][A-Z_0-9]*)["']"""):
-            reads.update(re.findall(pattern, source))
+    inventory = subprocess.check_output(
+        ["bun", "--no-env-file", str(HERE / "environment-reads.ts"), *files], text=True
+    )
+    reads = set(json.loads(inventory))
     unknown = reads - set.union(*CLASSES.values())
     if unknown:
         raise ValueError(f"Unclassified environment names: {sorted(unknown)}")
