@@ -529,14 +529,17 @@ describe("local read-only trace routes", () => {
     expect(blobResponse.headers.get("content-type")).toBe("text/plain");
     expect(await blobResponse.text()).toBe("fixture");
 
+    const pendingDetail = app.handle(new Request(`${base}/trace-sessions/session-1`));
     renameSync(dbPath, join(directory, "archived.db"));
     const missingDetail = await app.handle(new Request(`${base}/trace-sessions/session-1`));
     const missingList = await app.handle(new Request(`${base}/trace-sessions`));
     expect({
+      pendingStatus: (await pendingDetail).status,
       detailStatus: missingDetail.status,
       listStatus: missingList.status,
       list: await missingList.json(),
     }).toEqual({
+      pendingStatus: 200,
       detailStatus: 404,
       listStatus: 200,
       list: { trace_sessions: [] },

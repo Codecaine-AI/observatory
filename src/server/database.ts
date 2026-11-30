@@ -2,7 +2,6 @@ import { existsSync, statSync } from "node:fs";
 
 import {
   openKernelDatabaseReadOnly,
-  type KernelDatabaseHandle,
 } from "@codecaine-ai/agent-kernel-db";
 import {
   createContainerReadService,
@@ -16,7 +15,7 @@ export class ProjectDatabaseManager {
   readonly #databases = new Map<string, {
     device: number;
     inode: number;
-    handle: KernelDatabaseHandle;
+    retire: () => void;
     service: KernelReadApiService;
   }>();
 
@@ -27,14 +26,14 @@ export class ProjectDatabaseManager {
       if (file && cached.device === file.dev && cached.inode === file.ino) {
         return cached.service;
       }
-      cached.handle.close();
+      cached.retire();
       this.#databases.delete(project.id);
     }
     if (!file) return null;
 
     const handle = openKernelDatabaseReadOnly(project.dbPath);
     const standard = createContainerReadService({ db: handle.db });
-    const service: KernelReadApiService = {
+    const reads: KernelReadApiService = {
       ...standard,
       async listSessionContainers(query: KernelTraceReadQuery = {}) {
         // The kernel defaults to ordinary sessions. Observatory also lists layouts.
@@ -54,7 +53,34 @@ export class ProjectDatabaseManager {
         return { trace_sessions: sessions.slice(0, limit) };
       },
     };
-    this.#databases.set(project.id, { handle, service, device: file.dev, inode: file.ino });
+    let activeReads = 0;
+    let retired = false;
+    function track<Args extends unknown[], Result>(operation: (...args: Args) => Promise<Result>) {
+      return async (...args: Args): Promise<Result> => {
+        activeReads++;
+        try {
+          return await operation.apply(reads, args);
+        } finally {
+          activeReads--;
+          if (retired && activeReads === 0) handle.close();
+        }
+      };
+    }
+    const service: KernelReadApiService = {
+      getContainerTrace: track(reads.getContainerTrace),
+      listSessionContainers: track(reads.listSessionContainers),
+      getBlob: track(reads.getBlob),
+      getRunTurnContext: track(reads.getRunTurnContext),
+    };
+    this.#databases.set(project.id, {
+      device: file.dev,
+      inode: file.ino,
+      service,
+      retire() {
+        retired = true;
+        if (activeReads === 0) handle.close();
+      },
+    });
     return service;
   }
 
@@ -63,8 +89,8 @@ export class ProjectDatabaseManager {
   }
 
   close(): void {
-    for (const { handle } of this.#databases.values()) {
-      handle.close();
+    for (const { retire } of this.#databases.values()) {
+      retire();
     }
     this.#databases.clear();
   }
