@@ -8,8 +8,9 @@
 # the last dash part of the name (effect-ui-0.0.0-9a74c82.tgz -> 9a74c82). Default cache:
 # /Users/services/.cache/effect-ui.
 #
-# - A repo with no mirror.sha256 needs nothing, unless a package.json in it installs from .mirror.
-#   Then it fails, because nothing could check those tarballs.
+# - A repo with no mirror.sha256 needs nothing, unless one of its own tracked package.json files
+#   installs from .mirror. Then it fails, because nothing could check those tarballs. Nested repos
+#   (the core root's members) are not its files: each member gets its own run.
 # - A tarball missing from the cache falls back to the repo's `bun run mirror` (gh release download,
 #   then shasum -c) only when gh is signed in. Otherwise it fails.
 # - After the copy, `shasum -a 256 -c mirror.sha256` must pass in the repo, so a corrupt cache file
@@ -23,7 +24,16 @@ cache="${EFFECT_UI_CACHE:-/Users/services/.cache/effect-ui}"
 manifest="$dir/mirror.sha256"
 
 if [ ! -f "$manifest" ]; then
-  user="$(grep -rlsE --include=package.json --exclude-dir=node_modules --exclude-dir=.git '"file:[^"]*\.mirror/' "$dir" | head -n 1 || true)"
+  # Only this repo's own tracked package.json files count. The core root holds its members as nested
+  # repos, and each member is checked on its own run.
+  git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || { echo "error: $dir is not a git checkout" >&2; exit 1; }
+  user=""
+  while IFS= read -r -d '' file; do
+    if grep -qsE '"file:[^"]*\.mirror/' "$dir/$file"; then
+      user="$dir/$file"
+      break
+    fi
+  done < <(git -C "$dir" ls-files -z -- 'package.json' '*/package.json')
   if [ -n "$user" ]; then
     echo "error: $user installs from .mirror, but $dir has no mirror.sha256 to check it" >&2
     exit 1
