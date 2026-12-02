@@ -9,3 +9,6 @@ coverage/
 # Derived Codecaine docs state (rebuildable)
 docs/.index/
 docs/.changesets/
+
+# The pinned @effect/ui tarball: `bun run mirror` downloads it.
+.mirror/

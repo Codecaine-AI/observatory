@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import type { Html } from "@effect/ui/html";
 import { parseSessionQuery, parseTokensQuery, parseWorkQuery, parseWorkflowsQuery, sessionQuery, tokensQuery, workQuery, workflowsQuery, type RunTarget, type SidebarRoute } from "@codecaine-ai/agent-kernel-viewer-shell";
 
 /**
@@ -146,6 +146,18 @@ export function isPlainLeftClick(event: ClickLike): boolean {
   );
 }
 
+/** `isPlainLeftClick` for the payload of an Effect UI click handler, which a handler sees before any other cancels it. */
+export function isPlainLinkPress(press: Pick<Html.PointerPayload, "button" | "meta" | "ctrl" | "shift" | "alt">): boolean {
+  return isPlainLeftClick({
+    button: press.button,
+    metaKey: press.meta,
+    ctrlKey: press.ctrl,
+    shiftKey: press.shift,
+    altKey: press.alt,
+    defaultPrevented: false,
+  });
+}
+
 /**
  * The address to write in place of a Work or Workflows address whose query
  * holds a value the page drops (such as `?phase=bogus`), so the address shows
@@ -159,7 +171,7 @@ export function cleanAddress(route: Route, pathname: string, search: string): st
 }
 
 /** The route of the address bar. A Work address with dropped values is replaced in place, with no new history entry. */
-function readAddress(): Route {
+export function readAddress(): Route {
   const { pathname, search, hash } = window.location;
   const route = parseRoute(pathname, search);
   const clean = cleanAddress(route, pathname, search);
@@ -168,26 +180,11 @@ function readAddress(): Route {
 }
 
 /**
- * Reads the route from the URL and keeps it in step with pushState and
- * back/forward. Each new address is a history entry, so on a Session page
- * the back button walks the selection history.
+ * Writes a route to the address bar as a new history entry, so on a Session
+ * page the back button walks the selection history. The same address adds no
+ * entry.
  */
-export function useRoute(): [Route, (next: Route) => void] {
-  const [route, setRoute] = useState<Route>(readAddress);
-
-  useEffect(() => {
-    const onPopState = () => setRoute(readAddress());
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
-
-  const navigate = useCallback((next: Route) => {
-    const path = routePath(next);
-    if (path !== `${window.location.pathname}${window.location.search}`) {
-      window.history.pushState(null, "", path);
-    }
-    setRoute(next);
-  }, []);
-
-  return [route, navigate];
+export function pushAddress(route: Route): void {
+  const path = routePath(route);
+  if (path !== `${window.location.pathname}${window.location.search}`) window.history.pushState(null, "", path);
 }
