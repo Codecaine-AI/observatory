@@ -7,7 +7,9 @@
 #
 # 1. Takes the lock /tmp/ai.codecaine.observatory.deploy.lock. Exits 75 when another deploy holds it.
 # 2. Clones or fetches the 10 repos into the idle slot, and resets each one to origin/main.
-# 3. Links .bun-links, runs bun install --frozen-lockfile at the root and in observatory, and builds the UI.
+# 3. Links .bun-links, puts each repo's @effect/ui tarballs in its .mirror from the shared cache and
+#    checks them (seed-mirrors.sh), runs bun install --frozen-lockfile at the root and in observatory,
+#    and builds the UI.
 # 4. Starts the new slot on 127.0.0.1:18830 and checks that it answers: the engine runs, /health and
 #    /api/health with mode server, and the Session list. Stops it again.
 # 5. Points `current` at the new slot in one rename, and restarts ai.codecaine.observatory.
@@ -103,6 +105,14 @@ main() {
   done < <(members "$slot")
 
   link_bun_links "$slot/observatory"
+
+  # Flipped members install @effect/ui from gitignored .mirror tarballs. They come from the shared,
+  # hash-checked cache (seed-mirrors.sh). A missing or corrupt tarball stops the deploy here.
+  log "mirrors"
+  for dir in . $(members "$slot" | cut -d' ' -f1); do
+    bash "$slot/observatory/deploy/services-01/seed-mirrors.sh" "$slot/$dir" \
+      || fail "the @effect/ui tarballs of $(repo_name "$dir") did not check out"
+  done
 
   log "install"
   (cd "$slot" && "$bun" install --frozen-lockfile)
