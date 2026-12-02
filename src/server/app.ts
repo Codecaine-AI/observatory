@@ -1,3 +1,4 @@
+import { ConfigProvider, Effect } from "effect";
 import { Elysia } from "elysia";
 
 import { createKernelTraceReadApi } from "@codecaine-ai/agent-kernel/read-api";
@@ -22,14 +23,16 @@ import {
   type LivenessMonitorOptions,
 } from "./liveness";
 import {
-  LauncherError,
+  type LauncherError,
   ProjectLauncher,
   type ProjectLauncherOptions,
 } from "./launcher";
 import { optionalReadService } from "./optional-read-service";
 import { proxyKernelRequest } from "./proxy";
 import type { LoadedRegistry } from "./registry";
+import { runPromise } from "./run";
 
+// CreateObservatoryAppOptions stays a TypeScript type: FetchLike is a function type.
 interface CreateObservatoryAppOptions {
   fetch?: FetchLike;
   liveness?: Omit<LivenessMonitorOptions, "fetch">;
@@ -44,6 +47,8 @@ interface CreateObservatoryAppOptions {
    * registry, and starts no liveness poll and no launch. Default `local`.
    */
   mode?: ObservatoryMode;
+  /** Where route Effects read their Config, such as CODECAINE_ACTION_LOG. Default: the process environment. */
+  configProvider?: ConfigProvider.ConfigProvider;
 }
 
 export interface ObservatoryApp {
@@ -83,6 +88,9 @@ export function createObservatoryApp(
   // Server mode never reads a project, so no route, probe or launch can reach one.
   if (server) registry = { ...registry, projects: [] };
   const fetchImpl = options.fetch ?? globalThis.fetch;
+  const configProvider = options.configProvider;
+  const withConfig = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, E> =>
+    configProvider ? Effect.provideService(effect, ConfigProvider.ConfigProvider, configProvider) : effect;
   const databases = new ProjectDatabaseManager();
   const liveness = new LivenessMonitor(registry.projects, {
     ...options.liveness,
@@ -124,98 +132,108 @@ export function createObservatoryApp(
       app = app.use(traceApi as unknown as Elysia);
     }
 
+    // The Elysia handlers are the HTTP edge: each one runs its Effect through the runner.
+    // A LauncherError answers with its status; any other failure rejects, and Elysia answers 500.
     app
-      .get("/api/actions", ({ request, set }) => {
-        try {
-          return readActions(new URL(request.url).searchParams);
-        } catch (error) {
-          if (!(error instanceof Error)) throw error;
-          set.status = 400;
-          return { error: error.message };
-        }
-      })
-      .get(REGISTRY_PROJECTS_PATH, async () => {
-        const states = await liveness.probeAll();
-        return {
-          projects: registry.projects.map((project) => {
-            const state = states.get(project.id) ?? liveness.state(project.id);
-            return {
-              id: project.id,
-              name: project.name,
-              kernelId: project.kernelId,
-              live: state.live,
-              checkedAt: state.checkedAt,
-              writable: project.writable,
-              tracesAvailable: databases.hasDatabase(project),
-              readApiBaseUrl: project.readApiBaseUrl,
-              viewerBaseUrl: project.viewerBaseUrl,
-              extensionPackage: project.extensionPackage,
-              launchable: project.launchCommand !== null,
-              managed: launcher.status(project.id),
-            };
-          }),
-        };
-      })
-      .post(`${REGISTRY_PROJECTS_PATH}/:id/launch`, async ({ params, set }) => {
-        try {
-          const managed = await launcher.start(params.id);
-          set.status = 202;
-          return { managed };
-        } catch (error) {
-          return launcherErrorResponse(error, set);
-        }
-      })
-      .post(`${REGISTRY_PROJECTS_PATH}/:id/stop`, async ({ params, set }) => {
-        try {
-          const managed = await launcher.stop(params.id);
-          return { managed };
-        } catch (error) {
-          return launcherErrorResponse(error, set);
-        }
-      })
-      .get(`${REGISTRY_PROJECTS_PATH}/:id/logs`, ({ params, set }) => {
-        try {
-          return launcher.logs(params.id);
-        } catch (error) {
-          return launcherErrorResponse(error, set);
-        }
-      })
+      .get("/api/actions", ({ request, set }) =>
+        runPromise(
+          withConfig(readActions(new URL(request.url).searchParams)).pipe(
+            Effect.catchTag("ActionsQueryError", (error) =>
+              Effect.sync(() => {
+                set.status = 400;
+                return { error: error.message };
+              }),
+            ),
+          ),
+        ),
+      )
+      .get(REGISTRY_PROJECTS_PATH, () =>
+        runPromise(
+          liveness.probeAllEffect().pipe(
+            Effect.map((states) => ({
+              projects: registry.projects.map((project) => {
+                const state = states.get(project.id) ?? liveness.state(project.id);
+                return {
+                  id: project.id,
+                  name: project.name,
+                  kernelId: project.kernelId,
+                  live: state.live,
+                  checkedAt: state.checkedAt,
+                  writable: project.writable,
+                  tracesAvailable: databases.hasDatabase(project),
+                  readApiBaseUrl: project.readApiBaseUrl,
+                  viewerBaseUrl: project.viewerBaseUrl,
+                  extensionPackage: project.extensionPackage,
+                  launchable: project.launchCommand !== null,
+                  managed: launcher.status(project.id),
+                };
+              }),
+            })),
+          ),
+        ),
+      )
+      .post(`${REGISTRY_PROJECTS_PATH}/:id/launch`, ({ params, set }) =>
+        runPromise(
+          launcher.startEffect(params.id).pipe(
+            Effect.map((managed) => {
+              set.status = 202;
+              return { managed };
+            }),
+            Effect.catchTag("LauncherError", (error) => Effect.sync(() => launcherErrorResponse(error, set))),
+          ),
+        ),
+      )
+      .post(`${REGISTRY_PROJECTS_PATH}/:id/stop`, ({ params, set }) =>
+        runPromise(
+          launcher.stopEffect(params.id).pipe(
+            Effect.map((managed) => ({ managed })),
+            Effect.catchTag("LauncherError", (error) => Effect.sync(() => launcherErrorResponse(error, set))),
+          ),
+        ),
+      )
+      .get(`${REGISTRY_PROJECTS_PATH}/:id/logs`, ({ params, set }) =>
+        runPromise(
+          launcher.logsEffect(params.id).pipe(
+            Effect.catchTag("LauncherError", (error) => Effect.sync(() => launcherErrorResponse(error, set))),
+          ),
+        ),
+      )
       .all(
         `${REGISTRY_KERNELS_PATH}/:id/kernel/*`,
-        async ({ params, request, set }) => {
-          const project = projectById.get(params.id);
-          if (!project) {
-            set.status = 404;
-            return { error: `Registry project ${params.id} not found` };
-          }
-          const method = request.method.toUpperCase();
-          if (
-            isWriteGatedKernelPath(params["*"]) &&
-            method !== "GET" &&
-            method !== "HEAD" &&
-            !project.writable
-          ) {
-            set.status = 403;
-            return { error: "Project catalog is read-only" };
-          }
-          const { live } = await liveness.probe(project);
-          if (!live) {
-            set.status = 503;
-            return { live: false };
-          }
-          try {
-            return await proxyKernelRequest(
-              request,
-              project,
-              params["*"],
-              fetchImpl,
-            );
-          } catch {
-            liveness.markOffline(project.id);
-            set.status = 503;
-            return { live: false };
-          }
-        },
+        ({ params, request, set }) =>
+          runPromise(
+            Effect.gen(function* () {
+              const project = projectById.get(params.id);
+              if (!project) {
+                set.status = 404;
+                return { error: `Registry project ${params.id} not found` };
+              }
+              const method = request.method.toUpperCase();
+              if (
+                isWriteGatedKernelPath(params["*"]) &&
+                method !== "GET" &&
+                method !== "HEAD" &&
+                !project.writable
+              ) {
+                set.status = 403;
+                return { error: "Project catalog is read-only" };
+              }
+              const { live } = yield* liveness.probeEffect(project);
+              if (!live) {
+                set.status = 503;
+                return { live: false };
+              }
+              return yield* proxyKernelRequest(request, project, params["*"], fetchImpl).pipe(
+                Effect.catchTag("ForeignFailure", () =>
+                  Effect.sync(() => {
+                    liveness.markOffline(project.id);
+                    set.status = 503;
+                    return { live: false };
+                  }),
+                ),
+              );
+            }),
+          ),
       );
   }
 
@@ -227,20 +245,20 @@ export function createObservatoryApp(
     liveness,
     launcher,
     databases,
-    async close() {
+    close() {
       liveness.stop();
-      await launcher.stopAll();
-      databases.close();
-      archonKernel?.close();
+      return launcher.stopAll().then(() => {
+        databases.close();
+        archonKernel?.close();
+      });
     },
   };
 }
 
 function launcherErrorResponse(
-  error: unknown,
+  error: LauncherError,
   set: { status?: number | string },
 ): { error: string } {
-  if (!(error instanceof LauncherError)) throw error;
   set.status =
     error.code === "unknown_project"
       ? 404

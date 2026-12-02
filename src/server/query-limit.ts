@@ -46,16 +46,9 @@ export function limitConcurrency(fetchImpl: Fetch, max: number, { maxWaiting = M
       waiting.push(wake);
       signal?.addEventListener("abort", onAbort, { once: true });
     });
-  return async (input, init) => {
-    // A waiter gets the slot of the request that ends, so no new caller can take it in between.
-    // As in fetch, an init signal, even null, overrides the signal of a Request input.
-    const signal = init?.signal !== undefined ? init.signal : input instanceof Request ? input.signal : null;
-    if (active >= max) {
-      if (waiting.length >= maxWaiting) {
-        throw new ClickHouseBusyError(`${maxWaiting} trace store queries wait already; try again in a moment`);
-      }
-      await waitForSlot(signal ?? undefined);
-    } else active++;
+  // Stays Promise code: the read service calls this as its fetch, and a slot hand-off and a refusal
+  // must settle in the caller's own tick, which an Effect fiber started per call cannot promise.
+  const run: Fetch = async (input, init) => {
     try {
       const response = await fetchImpl(input, init);
       const body = await response.arrayBuffer();
@@ -65,5 +58,18 @@ export function limitConcurrency(fetchImpl: Fetch, max: number, { maxWaiting = M
       if (next) next();
       else active--;
     }
+  };
+  return (input, init) => {
+    // A waiter gets the slot of the request that ends, so no new caller can take it in between.
+    // As in fetch, an init signal, even null, overrides the signal of a Request input.
+    const signal = init?.signal !== undefined ? init.signal : input instanceof Request ? input.signal : null;
+    if (active < max) {
+      active++;
+      return run(input, init);
+    }
+    if (waiting.length >= maxWaiting) {
+      return Promise.reject(new ClickHouseBusyError(`${maxWaiting} trace store queries wait already; try again in a moment`));
+    }
+    return waitForSlot(signal ?? undefined).then(() => run(input, init));
   };
 }

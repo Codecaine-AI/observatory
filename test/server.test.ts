@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 import { openActionLog } from "@codecaine-ai/action-log";
+import { ConfigProvider } from "effect";
 import {
   containers,
   ensureKernelObservabilitySchema,
@@ -64,18 +65,19 @@ function registry(entry: ResolvedRegistryProject): LoadedRegistry {
 function buildApp(
   entry: ResolvedRegistryProject,
   fetchImpl: FetchLike,
+  configProvider?: ConfigProvider.ConfigProvider,
 ): ObservatoryApp {
   const observatory = createObservatoryApp(registry(entry), {
     fetch: fetchImpl,
     startLiveness: false,
     liveness: { timeoutMs: 100 },
+    ...(configProvider ? { configProvider } : {}),
   });
   openApps.push(observatory);
   return observatory;
 }
 
 afterEach(async () => {
-  delete process.env.CODECAINE_ACTION_LOG;
   await Promise.all(openApps.splice(0).map((app) => app.close()));
   for (const directory of temporaryDirectories.splice(0)) {
     rmSync(directory, { recursive: true, force: true });
@@ -380,7 +382,6 @@ describe("prompt-edit session passthrough", () => {
 describe("action log ingest", () => {
   test("returns the records of one thread from the shared action log", async () => {
     const logPath = join(makeTemporaryDirectory(), "action-log.sqlite");
-    process.env.CODECAINE_ACTION_LOG = logPath;
     const writer = openActionLog({ path: logPath });
     for (const threadId of ["thread-a", "thread-b"]) {
       writer.record({
@@ -404,7 +405,11 @@ describe("action log ingest", () => {
       fixture.close();
     }
     const before = readFileSync(logPath);
-    const { app } = buildApp(project(), async () => Response.json({ status: "ok" }));
+    const { app } = buildApp(
+      project(),
+      async () => Response.json({ status: "ok" }),
+      ConfigProvider.fromUnknown({ CODECAINE_ACTION_LOG: logPath }),
+    );
 
     const response = await app.handle(
       new Request("http://observatory/api/actions?thread=thread-b"),

@@ -1,0 +1,11 @@
+{
+  "lane": "effect",
+  "exclude": [
+    "src/ui",
+    ".bun-cache"
+  ],
+  "reason": {
+    "src/ui": "The React UI unit. It stays on React until its UI batch (4.3)",
+    ".bun-cache": "The local bun package cache that bunfig.toml sets (git-ignored): third-party package files, not repo code"
+  }
+}

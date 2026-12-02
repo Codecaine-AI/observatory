@@ -2,6 +2,7 @@ import type { KernelReadApiService } from "@codecaine-ai/agent-kernel";
 import type { KernelTraceReadQuery } from "@codecaine-ai/agent-kernel/read-api";
 
 export function optionalReadService(getService: () => KernelReadApiService | null) {
+  // Stays Promise code: the kernel trace read API calls a Promise service, and this adapter only forwards to one.
   return {
     async getContainerTrace(containerId: string, query: KernelTraceReadQuery) {
       return (await getService()?.getContainerTrace(containerId, query)) ?? null;

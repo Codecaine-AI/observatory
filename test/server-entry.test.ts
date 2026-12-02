@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const ENTRY = resolve(import.meta.dir, "../src/server/index.ts");
 const directories: string[] = [];
@@ -18,7 +18,7 @@ function start(env: Record<string, string>) {
   directories.push(directory);
   const child = Bun.spawn([process.execPath, ENTRY], {
     cwd: directory,
-    env: { PATH: process.env.PATH ?? "", HOME: directory, OBSERVATORY_API_PORT: "0", ...env },
+    env: { PATH: dirname(process.execPath), HOME: directory, OBSERVATORY_API_PORT: "0", ...env },
     stdout: "pipe",
     stderr: "pipe",
   });

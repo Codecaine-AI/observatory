@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 
 import {
@@ -174,19 +174,18 @@ describe("ProjectLauncher", () => {
     const entry = project(directory, {
       launchCommand: `bun ${shellQuote(scriptPath)}`,
     });
-    const launcher = makeLauncher(entry, directory);
-    const restoreEnvironment = overrideEnvironment({
-      PORT: "4890",
-      HOST: "127.0.0.1",
-      HOSTNAME: "observatory.test",
-      HARNESS_SENTINEL: "preserved",
+    // The environment the harness inherits, as Observatory's own process would have it.
+    const launcher = makeLauncher(entry, directory, globalThis.fetch, {
+      env: {
+        PATH: dirname(process.execPath),
+        PORT: "4890",
+        HOST: "127.0.0.1",
+        HOSTNAME: "observatory.test",
+        HARNESS_SENTINEL: "preserved",
+      },
     });
 
-    try {
-      await launcher.start(entry.id);
-    } finally {
-      restoreEnvironment();
-    }
+    await launcher.start(entry.id);
 
     expect(await waitForState(launcher, entry.id, "exited")).toMatchObject({
       state: "exited",
@@ -308,19 +307,3 @@ function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
-function overrideEnvironment(
-  overrides: Record<string, string>,
-): () => void {
-  const previous = new Map(
-    Object.keys(overrides).map((name) => [name, process.env[name]]),
-  );
-  for (const [name, value] of Object.entries(overrides)) {
-    process.env[name] = value;
-  }
-  return () => {
-    for (const [name, value] of previous) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
-  };
-}
