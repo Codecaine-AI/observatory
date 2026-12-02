@@ -6,7 +6,8 @@
 # gitignored, so a deploy clone never has it, and services-01 cannot download the private release.
 # The tarballs come from a shared cache instead: $EFFECT_UI_CACHE/<version>/<name>, where <version> is
 # the last dash part of the name (effect-ui-0.0.0-9a74c82.tgz -> 9a74c82). Default cache:
-# /Users/services/.cache/effect-ui.
+# /Users/Shared/effect-ui, which both services (observatory, mail) and services-admin (meal-planning,
+# hue-control) can read.
 #
 # - A repo with no mirror.sha256 needs nothing, unless one of its own tracked package.json files
 #   installs from .mirror. Then it fails, because nothing could check those tarballs. Nested repos
@@ -20,7 +21,7 @@
 set -euo pipefail
 
 dir="${1:?usage: seed-mirrors.sh <repo dir>}"
-cache="${EFFECT_UI_CACHE:-/Users/services/.cache/effect-ui}"
+cache="${EFFECT_UI_CACHE:-/Users/Shared/effect-ui}"
 manifest="$dir/mirror.sha256"
 
 if [ ! -f "$manifest" ]; then
