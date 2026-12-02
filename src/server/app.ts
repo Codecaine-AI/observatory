@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { ConfigProvider, Effect } from "effect";
 import { Elysia } from "elysia";
 
 import { createKernelTraceReadApi } from "@codecaine-ai/agent-kernel/read-api";
@@ -47,6 +47,8 @@ interface CreateObservatoryAppOptions {
    * registry, and starts no liveness poll and no launch. Default `local`.
    */
   mode?: ObservatoryMode;
+  /** Where route Effects read their Config, such as CODECAINE_ACTION_LOG. Default: the process environment. */
+  configProvider?: ConfigProvider.ConfigProvider;
 }
 
 export interface ObservatoryApp {
@@ -86,6 +88,9 @@ export function createObservatoryApp(
   // Server mode never reads a project, so no route, probe or launch can reach one.
   if (server) registry = { ...registry, projects: [] };
   const fetchImpl = options.fetch ?? globalThis.fetch;
+  const configProvider = options.configProvider;
+  const withConfig = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, E> =>
+    configProvider ? Effect.provideService(effect, ConfigProvider.ConfigProvider, configProvider) : effect;
   const databases = new ProjectDatabaseManager();
   const liveness = new LivenessMonitor(registry.projects, {
     ...options.liveness,
@@ -132,7 +137,7 @@ export function createObservatoryApp(
     app
       .get("/api/actions", ({ request, set }) =>
         runPromise(
-          readActions(new URL(request.url).searchParams).pipe(
+          withConfig(readActions(new URL(request.url).searchParams)).pipe(
             Effect.catchTag("ActionsQueryError", (error) =>
               Effect.sync(() => {
                 set.status = 400;

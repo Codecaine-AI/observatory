@@ -21,7 +21,9 @@ export const ProjectLauncherOptions = Schema.Struct({
   initialPollDelayMs: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
   maxPollDelayMs: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
   stopGraceMs: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  maxLogLines: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+  maxLogLines: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  /** The environment a launched harness inherits, before the listener variables are removed. Default: this process's. */
+  env: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String))))
 })
 export type ProjectLauncherOptions = typeof ProjectLauncherOptions.Type
 
@@ -38,12 +40,12 @@ export class LauncherError extends Data.TaggedError("LauncherError")<{
   }
 }
 
-function spawnLaunchCommand(command: string, cwd: string) {
+function spawnLaunchCommand(command: string, cwd: string, baseEnv: Record<string, string | undefined>) {
   const shellCommand =
     process.platform === "win32"
-      ? [Bun.env.ComSpec ?? "cmd.exe", "/d", "/s", "/c", command]
+      ? [baseEnv.ComSpec ?? "cmd.exe", "/d", "/s", "/c", command]
       : ["/bin/sh", "-c", command];
-  const env = { ...process.env };
+  const env = { ...baseEnv };
   // Strip exactly the generic listener controls PORT, HOST, and HOSTNAME so
   // Observatory's own bind settings cannot redirect a supervised harness.
   // Registry commands should set a project-specific variable or an inline
@@ -62,8 +64,8 @@ function spawnLaunchCommand(command: string, cwd: string) {
 // LauncherProcess stays a TypeScript type: it is the type Bun.spawn returns.
 type LauncherProcess = ReturnType<typeof spawnLaunchCommand>;
 
-const spawnProcess = (command: string, cwd: string) =>
-  Effect.try({ try: () => spawnLaunchCommand(command, cwd), catch: foreign("Bun.spawn") });
+const spawnProcess = (command: string, cwd: string, env: Record<string, string | undefined>) =>
+  Effect.try({ try: () => spawnLaunchCommand(command, cwd, env), catch: foreign("Bun.spawn") });
 
 /** The exit code of a child. `exited` never rejects, so a rejection is a defect. */
 const awaitExit = (child: LauncherProcess) =>
@@ -103,6 +105,7 @@ export class ProjectLauncher {
   readonly #maxPollDelayMs: number;
   readonly #stopGraceMs: number;
   readonly #maxLogLines: number;
+  readonly #env: Record<string, string | undefined>;
   #closed = false;
   #stopAllPromise: Promise<void> | null = null;
 
@@ -118,6 +121,7 @@ export class ProjectLauncher {
     this.#maxPollDelayMs = options.maxPollDelayMs ?? 1_000;
     this.#stopGraceMs = options.stopGraceMs ?? 2_000;
     this.#maxLogLines = options.maxLogLines ?? 200;
+    this.#env = options.env ?? process.env;
 
     for (const project of registry.projects) {
       this.#records.set(project.id, {
@@ -194,7 +198,7 @@ export class ProjectLauncher {
       record.lines = [];
       record.stopping = false;
       const startedAt = new Date().toISOString();
-      const child = yield* spawnProcess(launchCommand, self.#registryDirectory).pipe(
+      const child = yield* spawnProcess(launchCommand, self.#registryDirectory, self.#env).pipe(
         Effect.map((spawned): LauncherProcess | null => spawned),
         Effect.catchTag("ForeignFailure", ({ cause }) =>
           Effect.sync(() => {

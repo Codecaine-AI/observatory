@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 
-import { Data, Effect } from "effect";
+import { Config, Data, Effect } from "effect";
 
 import {
   defaultPath,
@@ -36,13 +36,19 @@ const queryFailure = (cause: unknown) =>
     ? new ActionsQueryError({ message: cause.message })
     : new ForeignFailure({ source: "action log", cause });
 
+/** CODECAINE_ACTION_LOG, else the action log's default path under the home folder. */
+const actionLogPath = Config.String("CODECAINE_ACTION_LOG").pipe(
+  Config.withDefault(""),
+  Config.map((value) => defaultPath(value === "" ? {} : { CODECAINE_ACTION_LOG: value })),
+);
+
 /**
  * Reads the machine's action log. A missing file means no MCP server has
  * written yet: the read returns no records and creates nothing, so Observatory
  * never becomes a writer. `CODECAINE_ACTION_LOG` is read per call.
  */
 export const readActions = Effect.fn("readActions")(function* (params: URLSearchParams) {
-  const path = defaultPath();
+  const path = yield* actionLogPath;
   const filter: Query = {};
   for (const [param, key] of Object.entries(FILTER_PARAMS)) {
     const value = params.get(param);
