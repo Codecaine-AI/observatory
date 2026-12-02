@@ -26,6 +26,7 @@ export const MANAGED_PROJECT_STATES = [
 
 export type ManagedProjectState = (typeof MANAGED_PROJECT_STATES)[number];
 
+// TODO(port:S-STRUCT) ManagedProjectStatus stays a TypeScript type: it uses ManagedProjectState, which stays a TypeScript type.
 export interface ManagedProjectStatus {
   state: ManagedProjectState;
   pid?: number;

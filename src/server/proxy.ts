@@ -24,6 +24,7 @@ function filteredHeaders(input: Headers): Headers {
   return output;
 }
 
+// TODO(port:A-FN): proxyKernelRequest: it returns `Response.json({ live: false }, { status: 503 })`, which may be a Promise
 export async function proxyKernelRequest(
   request: Request,
   project: ResolvedRegistryProject,

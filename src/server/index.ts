@@ -26,6 +26,7 @@ observatory.app.listen({ hostname: "127.0.0.1", port });
 
 let shutdownStarted = false;
 
+// TODO(port:A-FN): shutdown: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function shutdown(exitCode: number): Promise<void> {
   if (shutdownStarted) return;
   shutdownStarted = true;

@@ -4,29 +4,27 @@ import type {
   LoadedRegistry,
   ResolvedRegistryProject,
 } from "./registry";
+import { Schema } from "effect"
 
 export type { ManagedProjectState, ManagedProjectStatus } from "../wire";
 
-interface ProjectLogs {
-  projectId: string;
-  lines: string[];
-}
+const ProjectLogs = Schema.Struct({
+  projectId: Schema.mutableKey(Schema.String),
+  lines: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+type ProjectLogs = typeof ProjectLogs.Type
 
-export interface ProjectLauncherOptions {
-  startTimeoutMs?: number;
-  initialPollDelayMs?: number;
-  maxPollDelayMs?: number;
-  stopGraceMs?: number;
-  maxLogLines?: number;
-}
+export const ProjectLauncherOptions = Schema.Struct({
+  startTimeoutMs: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  initialPollDelayMs: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  maxPollDelayMs: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  stopGraceMs: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  maxLogLines: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+})
+export type ProjectLauncherOptions = typeof ProjectLauncherOptions.Type
 
-type LauncherErrorCode =
-  | "unknown_project"
-  | "no_launch_command"
-  | "already_live"
-  | "already_starting"
-  | "not_managed"
-  | "closed";
+const LauncherErrorCode = Schema.Literals(["unknown_project", "no_launch_command", "already_live", "already_starting", "not_managed", "closed"])
+type LauncherErrorCode = typeof LauncherErrorCode.Type
 
 export class LauncherError extends Error {
   constructor(
@@ -59,8 +57,10 @@ function spawnLaunchCommand(command: string, cwd: string) {
   });
 }
 
+// TODO(port:S-ALIAS) LauncherProcess stays a TypeScript type: it uses the generic type `ReturnType<typeof spawnLaunchCommand>`.
 type LauncherProcess = ReturnType<typeof spawnLaunchCommand>;
 
+// TODO(port:S-STRUCT) ProjectRecord stays a TypeScript type: it uses the imported type ResolvedRegistryProject.
 interface ProjectRecord {
   readonly project: ResolvedRegistryProject;
   status: ManagedProjectStatus;
@@ -127,6 +127,7 @@ export class ProjectLauncher {
     return this.#records.get(projectId)?.process != null;
   }
 
+  // TODO(port:A-CALLBACK): ProjectLauncher.start: it uses `#waitUntilLive` where the rule cannot yield an Effect, and a runner must not run inside an Effect
   async start(projectId: string): Promise<ManagedProjectStatus> {
     if (this.#closed) {
       throw new LauncherError("closed", "Project launcher is closed");
@@ -193,6 +194,7 @@ export class ProjectLauncher {
     return { ...record.status };
   }
 
+  // TODO(port:A-CALLBACK): ProjectLauncher.stop: it uses `#terminate` where the rule cannot yield an Effect, and a runner must not run inside an Effect
   async stop(projectId: string): Promise<ManagedProjectStatus> {
     const record = this.#record(projectId);
     const child = record.process;
@@ -237,9 +239,11 @@ export class ProjectLauncher {
     }
   }
 
+  // TODO(port:A-CALLBACK): ProjectLauncher.stopAll: it uses `stop` where the rule cannot yield an Effect, and a runner must not run inside an Effect
   async stopAll(): Promise<void> {
     if (this.#stopAllPromise) return this.#stopAllPromise;
     this.#closed = true;
+    // TODO(port:A-CALLBACK): callback: it uses `stop` where the rule cannot yield an Effect, and a runner must not run inside an Effect
     this.#stopAllPromise = (async () => {
       const stops: Promise<unknown>[] = [];
       for (const [projectId, record] of this.#records) {
@@ -266,6 +270,7 @@ export class ProjectLauncher {
     return record;
   }
 
+  // TODO(port:A-CALLBACK): ProjectLauncher.#captureStream: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   async #captureStream(
     record: ProjectRecord,
     source: "stdout" | "stderr",
@@ -303,6 +308,7 @@ export class ProjectLauncher {
     }
   }
 
+  // TODO(port:A-CALLBACK): ProjectLauncher.#watchExit: convertible: no await or throw in try, no runner in reach, no returned Promise
   async #watchExit(
     record: ProjectRecord,
     child: LauncherProcess,
@@ -321,6 +327,7 @@ export class ProjectLauncher {
     this.#liveness.markOffline(record.project.id);
   }
 
+  // TODO(port:A-CALLBACK): ProjectLauncher.#waitUntilLive: it uses `#terminate` where the rule cannot yield an Effect, and a runner must not run inside an Effect
   async #waitUntilLive(
     record: ProjectRecord,
     child: LauncherProcess,
@@ -368,6 +375,7 @@ export class ProjectLauncher {
     };
   }
 
+  // TODO(port:A-CALLBACK): ProjectLauncher.#terminate: convertible: no await or throw in try, no runner in reach, no returned Promise
   async #terminate(child: LauncherProcess): Promise<void> {
     if (child.exitCode !== null) return;
     signalOwnedProcessGroup(child, "SIGTERM");
@@ -394,6 +402,7 @@ function signalOwnedProcessGroup(
   }
 }
 
+// TODO(port:A-FN): waitForExit: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function waitForExit(
   child: LauncherProcess,
   timeoutMs: number,

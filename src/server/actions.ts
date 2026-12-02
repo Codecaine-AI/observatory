@@ -7,6 +7,7 @@ import {
   type StoredRecord,
 } from "@codecaine-ai/action-log";
 
+// TODO(port:S-STRUCT) ActionsResponse stays a TypeScript type: it uses the imported type StoredRecord.
 export interface ActionsResponse {
   /** The action-log file this response read. */
   path: string;

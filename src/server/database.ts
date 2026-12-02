@@ -29,6 +29,7 @@ export class ProjectDatabaseManager {
       this.#handles.set(project.id, handle);
     }
     const standard = createContainerReadService({ db: handle.db });
+    // TODO(port:A-CALLBACK): listSessionContainers: it uses `listSessionContainers` where the rule cannot yield an Effect, and a runner must not run inside an Effect
     const service: KernelReadApiService = {
       ...standard,
       async listSessionContainers(query: KernelTraceReadQuery = {}) {

@@ -1,15 +1,18 @@
 import type { ResolvedRegistryProject } from "./registry";
+import { Schema } from "effect"
 
 export type FetchLike = (
   input: string | URL | Request,
   init?: RequestInit,
 ) => Promise<Response>;
 
-export interface ProjectLiveness {
-  live: boolean;
-  checkedAt: string | null;
-}
+export const ProjectLiveness = Schema.Struct({
+  live: Schema.mutableKey(Schema.Boolean),
+  checkedAt: Schema.mutableKey(Schema.NullOr(Schema.String))
+})
+export type ProjectLiveness = typeof ProjectLiveness.Type
 
+// TODO(port:S-STRUCT) LivenessMonitorOptions stays a TypeScript type: it uses FetchLike, which stays a TypeScript type.
 export interface LivenessMonitorOptions {
   fetch?: FetchLike;
   intervalMs?: number;
@@ -49,6 +52,7 @@ export class LivenessMonitor {
     return state;
   }
 
+  // TODO(port:A-CALLBACK): LivenessMonitor.probe: it returns `this.#recordObservation(project, false)`, which may be a Promise
   async probe(project: ResolvedRegistryProject): Promise<ProjectLiveness> {
     if (!project.readApiBaseUrl) {
       return this.#recordObservation(project, false);
@@ -71,6 +75,7 @@ export class LivenessMonitor {
     }
   }
 
+  // TODO(port:A-CALLBACK): LivenessMonitor.probeAll: convertible: no await or throw in try, no runner in reach, no returned Promise
   async probeAll(): Promise<Map<string, ProjectLiveness>> {
     await Promise.all(this.projects.map((project) => this.probe(project)));
     return new Map(this.#states);

@@ -1,59 +1,65 @@
 import { readFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { Schema } from "effect"
 
-interface RegistryProjectInput {
-  id: string;
-  name: string;
-  kernelRoot: string;
-  dbPath?: string | null;
-  catalogRoots?: string[];
-  readApiBaseUrl?: string | null;
-  viewerBaseUrl?: string | null;
-  extensionPackage?: string | null;
-  launchCommand?: string | null;
-  autoLaunch?: boolean;
-  writable?: boolean;
-}
+const RegistryProjectInput = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  name: Schema.mutableKey(Schema.String),
+  kernelRoot: Schema.mutableKey(Schema.String),
+  dbPath: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
+  catalogRoots: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  readApiBaseUrl: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
+  viewerBaseUrl: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
+  extensionPackage: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
+  launchCommand: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
+  autoLaunch: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  writable: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+})
+type RegistryProjectInput = typeof RegistryProjectInput.Type
 
-interface RegistryFile {
-  registryVersion: 1;
-  projects: RegistryProjectInput[];
-}
+const RegistryFile = Schema.Struct({
+  registryVersion: Schema.mutableKey(Schema.Literal(1)),
+  projects: Schema.mutableKey(Schema.mutable(Schema.Array(RegistryProjectInput)))
+})
+type RegistryFile = typeof RegistryFile.Type
 
-interface KernelManifest {
-  manifestVersion?: 1 | 2;
-  kernelId: string;
-  displayName: string;
-  piSessionsDir: string;
-  kernelRoot?: string;
-  dbPath?: string;
-  catalogRoots?: string[];
-  readApiBaseUrl?: string;
-  viewerBaseUrl?: string;
-}
+const KernelManifest = Schema.Struct({
+  manifestVersion: Schema.mutableKey(Schema.optionalKey(Schema.Literals([1, 2]))),
+  kernelId: Schema.mutableKey(Schema.String),
+  displayName: Schema.mutableKey(Schema.String),
+  piSessionsDir: Schema.mutableKey(Schema.String),
+  kernelRoot: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  dbPath: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  catalogRoots: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  readApiBaseUrl: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  viewerBaseUrl: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+type KernelManifest = typeof KernelManifest.Type
 
-export interface ResolvedRegistryProject {
-  id: string;
-  name: string;
-  kernelId: string;
-  kernelRoot: string;
-  dbPath: string;
-  catalogRoots: string[];
-  readApiBaseUrl: string | null;
-  viewerBaseUrl: string | null;
-  extensionPackage: string | null;
-  launchCommand: string | null;
-  autoLaunch: boolean;
-  writable: boolean;
-  manifest: KernelManifest | null;
-}
+export const ResolvedRegistryProject = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  name: Schema.mutableKey(Schema.String),
+  kernelId: Schema.mutableKey(Schema.String),
+  kernelRoot: Schema.mutableKey(Schema.String),
+  dbPath: Schema.mutableKey(Schema.String),
+  catalogRoots: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  readApiBaseUrl: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  viewerBaseUrl: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  extensionPackage: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  launchCommand: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  autoLaunch: Schema.mutableKey(Schema.Boolean),
+  writable: Schema.mutableKey(Schema.Boolean),
+  manifest: Schema.mutableKey(Schema.NullOr(KernelManifest))
+})
+export type ResolvedRegistryProject = typeof ResolvedRegistryProject.Type
 
-export interface LoadedRegistry {
-  path: string;
-  directory: string;
-  registryVersion: 1;
-  projects: ResolvedRegistryProject[];
-}
+export const LoadedRegistry = Schema.Struct({
+  path: Schema.mutableKey(Schema.String),
+  directory: Schema.mutableKey(Schema.String),
+  registryVersion: Schema.mutableKey(Schema.Literal(1)),
+  projects: Schema.mutableKey(Schema.mutable(Schema.Array(ResolvedRegistryProject)))
+})
+export type LoadedRegistry = typeof LoadedRegistry.Type
 
 function assertNonEmptyString(
   value: unknown,
@@ -68,6 +74,7 @@ function resolveFrom(baseDirectory: string, value: string): string {
   return isAbsolute(value) ? resolve(value) : resolve(baseDirectory, value);
 }
 
+// TODO(port:A-FN): readManifest: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 async function readManifest(kernelRoot: string): Promise<KernelManifest | null> {
   const manifestPath = join(kernelRoot, "kernel.json");
   let raw: string;
@@ -148,6 +155,7 @@ function validateProject(
   return input;
 }
 
+// TODO(port:A-FN): loadRegistry: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 export async function loadRegistry(
   registryPath = resolve(process.cwd(), "registry.json"),
 ): Promise<LoadedRegistry> {

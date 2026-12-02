@@ -30,6 +30,7 @@ import { optionalReadService } from "./optional-read-service";
 import { proxyKernelRequest } from "./proxy";
 import type { LoadedRegistry } from "./registry";
 
+// TODO(port:S-STRUCT) CreateObservatoryAppOptions stays a TypeScript type: it uses the imported type FetchLike.
 interface CreateObservatoryAppOptions {
   fetch?: FetchLike;
   liveness?: Omit<LivenessMonitorOptions, "fetch">;
@@ -124,6 +125,9 @@ export function createObservatoryApp(
       app = app.use(traceApi as unknown as Elysia);
     }
 
+    // TODO(port:A-CALLBACK): get callback: convertible: no await or throw in try, no runner in reach, no returned Promise
+    // TODO(port:A-CALLBACK): post callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+    // TODO(port:A-CALLBACK): all callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
     app
       .get("/api/actions", ({ request, set }) => {
         try {
@@ -222,6 +226,7 @@ export function createObservatoryApp(
   if (!server && (options.startLiveness ?? true)) liveness.start();
   if (!server && (options.autoLaunch ?? true)) launcher.autoLaunch();
 
+  // TODO(port:A-CALLBACK): close: it uses `close` where the rule cannot yield an Effect, and a runner must not run inside an Effect
   return {
     app,
     liveness,

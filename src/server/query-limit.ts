@@ -46,6 +46,7 @@ export function limitConcurrency(fetchImpl: Fetch, max: number, { maxWaiting = M
       waiting.push(wake);
       signal?.addEventListener("abort", onAbort, { once: true });
     });
+  // TODO(port:A-CALLBACK): callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   return async (input, init) => {
     // A waiter gets the slot of the request that ends, so no new caller can take it in between.
     // As in fetch, an init signal, even null, overrides the signal of a Request input.

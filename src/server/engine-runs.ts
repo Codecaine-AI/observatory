@@ -32,6 +32,7 @@ import {
   OBSERVATORY_MODE,
   type ObservatoryMode,
 } from "../wire";
+import { Schema } from "effect"
 
 export {
   ARCHON_HOME_KERNEL_PREFIX,
@@ -91,6 +92,7 @@ export {
 const DEFAULT_TRACES_SQL_URL = "https://traces-sql.lascari.dev/";
 const DEFAULT_TRACES_SQL_USER = "traces_ro";
 
+// TODO(port:S-STRUCT) EngineRunSettings stays a TypeScript type: it uses the imported type GatewayAdapterOptions.
 export interface EngineRunSettings {
   /** The Archon home: `archon.db` and `.agent-kernel/trace.db`. */
   archonHome: string;
@@ -114,7 +116,8 @@ export function blockCacheBytesFromEnv(env: Env = Bun.env): number {
   return Number(value) * MIB;
 }
 
-type Env = Record<string, string | undefined>;
+const Env = Schema.Record(Schema.String, Schema.mutableKey(Schema.UndefinedOr(Schema.String)))
+type Env = typeof Env.Type
 
 /** OBSERVATORY_MODE: `server`, or `local` when unset. Any other value throws. */
 export function observatoryModeFromEnv(env: Env = Bun.env): ObservatoryMode {
