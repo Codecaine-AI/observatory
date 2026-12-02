@@ -1887,12 +1887,12 @@
           "insert": " in "
         },
         {
-          "insert": "src/ui/App.tsx",
+          "insert": "src/ui/App.ts",
           "attributes": {
             "code": true,
             "reference": {
               "kind": "source",
-              "path": "src/ui/App.tsx"
+              "path": "src/ui/App.ts"
             }
           }
         },
@@ -2378,7 +2378,7 @@
       "props": {},
       "text": [
         {
-          "insert": "ServerApp",
+          "insert": "serverView",
           "attributes": {
             "code": true
           }
@@ -2387,13 +2387,13 @@
           "insert": " in "
         },
         {
-          "insert": "src/ui/ServerApp.tsx",
+          "insert": "src/ui/App.ts",
           "attributes": {
             "code": true,
             "reference": {
               "kind": "source",
-              "path": "src/ui/ServerApp.tsx",
-              "symbol": "ServerApp"
+              "path": "src/ui/App.ts",
+              "symbol": "serverView"
             }
           }
         },
@@ -2437,7 +2437,7 @@
           "insert": " in a new tab, and "
         },
         {
-          "insert": "ServerApp",
+          "insert": "serverView",
           "attributes": {
             "code": true
           }
