@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, it, vi } from "@effect/vitest"
 
 import {
   fetchActions,
@@ -18,8 +18,8 @@ function devProxyOutage(): Response {
   });
 }
 
-test("an action log request reports a proxy outage without blaming the harness", async () => {
-  using fetchSpy = spyOn(globalThis, "fetch");
+it("an action log request reports a proxy outage without blaming the harness", async () => {
+  using fetchSpy = vi.spyOn(globalThis, "fetch");
   fetchSpy.mockResolvedValue(Response.json({ live: false }, { status: 503 }));
 
   const read = fetchActions({});
@@ -27,15 +27,15 @@ test("an action log request reports a proxy outage without blaming the harness",
   await expect(read).rejects.not.toThrow(/harness not running/i);
 });
 
-test("a project trace request reports an offline harness", async () => {
-  using fetchSpy = spyOn(globalThis, "fetch");
+it("a project trace request reports an offline harness", async () => {
+  using fetchSpy = vi.spyOn(globalThis, "fetch");
   fetchSpy.mockResolvedValue(Response.json({ live: false }, { status: 503 }));
 
   await expect(fetchTraceSessions("example")).rejects.toThrow(/harness not running/i);
 });
 
-test("the Runs list and detail identify an Observatory API outage", async () => {
-  using fetchSpy = spyOn(globalThis, "fetch");
+it("the Runs list and detail identify an Observatory API outage", async () => {
+  using fetchSpy = vi.spyOn(globalThis, "fetch");
   fetchSpy.mockResolvedValueOnce(devProxyOutage()).mockResolvedValueOnce(devProxyOutage());
 
   const results = await Promise.allSettled([fetchEngineRuns(), fetchEngineRun("archon", "example")]);
@@ -46,13 +46,13 @@ test("the Runs list and detail identify an Observatory API outage", async () => 
   expect(results).toEqual([apiUnavailable, apiUnavailable]);
 });
 
-test.each([
+it.each([
   ["registry list", () => fetchRegistryProjects()],
   ["project Start", () => launchRegistryProject("example")],
   ["project Stop", () => stopRegistryProject("example")],
   ["project Logs", () => fetchProjectLogs("example")],
 ] as const)("%s identifies an Observatory API outage", async (_operation, request) => {
-  using fetchSpy = spyOn(globalThis, "fetch");
+  using fetchSpy = vi.spyOn(globalThis, "fetch");
   fetchSpy.mockResolvedValueOnce(devProxyOutage());
 
   await expect(request()).rejects.toThrow(/Observatory API/i);

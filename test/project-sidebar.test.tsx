@@ -1,9 +1,9 @@
-import { expect, test } from "bun:test";
+import { expect, it } from "@effect/vitest"
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { ProjectSidebar } from "../src/ui/components/ProjectSidebar";
 
-test("the sidebar reports an empty registry only after a successful read", () => {
+it("the sidebar reports an empty registry only after a successful read", () => {
   const noop = () => {};
   function renderRegistry(refreshing: boolean, error: string | null) {
     return renderToStaticMarkup(
