@@ -135,7 +135,7 @@ export const ProjectLogsDisclosureNoDeps = Html.component({
       ),
 });
 
-export const ProjectLogsDisclosure = ProjectLogsDisclosureNoDeps.pipe(Component.provide(ReadProjectLogs.layer));
+const ProjectLogsDisclosure = ProjectLogsDisclosureNoDeps.pipe(Component.provide(ReadProjectLogs.layer));
 
 // ---------------------------------------------------------------------------
 // ProjectSidebar
@@ -156,19 +156,15 @@ export interface ProjectSidebarArgs<M> {
   readonly onRefresh: M;
 }
 
-const projectRow = <M>(h: Html.H<M>, args: ProjectSidebarArgs<M>, project: RegistryProject) => {
+/** The parts of one project's row: its state, Start or Stop, its logs and its Traces link. */
+const ProjectRowParts = <M>(h: Html.H<M>, args: ProjectSidebarArgs<M>, project: RegistryProject) => {
   const selected = project.id === args.selectedProjectId;
   const action = args.actions[project.id];
   const lifecycle = projectLifecycle(project, action);
   const supervisorOwned = project.managed.pid !== undefined;
   const showStart = !project.live && !supervisorOwned && project.managed.state !== "starting" && project.launchable;
   const crashed = project.managed.state === "failed" || project.managed.state === "exited";
-  return h.li
-    .key(project.id)
-    .class(
-      `overflow-hidden rounded-[3px] border [&>*:last-child]:border-b-0 ${selected ? "border-status-info-border bg-status-info-fill/20" : "border-border bg-background/30"}`,
-    )
-    .children(
+  return [
       h.div.class("flex items-center gap-2 border-b border-border/70 px-3 py-2").children(
         h.span.attr("aria-hidden", "true").class(`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass(lifecycle.tone)}`),
         h.span.class("min-w-0 flex-1 truncate font-mono text-(length:--ds-font-size-ui-xs) font-bold").children(project.name),
@@ -206,8 +202,11 @@ const projectRow = <M>(h: Html.H<M>, args: ProjectSidebarArgs<M>, project: Regis
           }`,
         )
         .children("Traces"),
-    );
+  ];
 };
+
+const rowClass = (selected: boolean) =>
+  `overflow-hidden rounded-[3px] border [&>*:last-child]:border-b-0 ${selected ? "border-status-info-border bg-status-info-fill/20" : "border-border bg-background/30"}`;
 
 export const ProjectSidebar = <M>(h: Html.H<M>, args: ProjectSidebarArgs<M>) =>
   h.aside.class("flex h-full w-64 shrink-0 flex-col border-r border-border bg-card").children(
@@ -232,7 +231,16 @@ export const ProjectSidebar = <M>(h: Html.H<M>, args: ProjectSidebarArgs<M>) =>
         ? h.p
             .class("px-2 py-4 font-mono text-(length:--ds-font-size-ui-xs) text-muted-foreground")
             .children("No projects registered. Add one to registry.json, then refresh.")
-        : h.ul.class("space-y-2").children(args.projects.map((project) => projectRow(h, args, project))),
+        : h.ul
+            .class("space-y-2")
+            .children(
+              args.projects.map((project) =>
+                h.li
+                  .key(project.id)
+                  .class(rowClass(project.id === args.selectedProjectId))
+                  .children(ProjectRowParts(h, args, project)),
+              ),
+            ),
     ),
     h.footer.class("flex items-center justify-between border-t border-border px-4 py-3").children(
       h.span

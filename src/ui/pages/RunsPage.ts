@@ -36,7 +36,7 @@ const REFRESH = "30 seconds";
 // Allow the server's 130-second ClickHouse request deadline plus response time.
 const RUN_READ_TIMEOUT = "150 seconds";
 
-export const RunsPageProps = Schema.Struct({
+const RunsPageProps = Schema.Struct({
   /** The open run, from the route; null shows the list. */
   run: Schema.NullOr(RunTargetValue),
   /** Server mode: the open run's header links to the Session that holds the run. */
@@ -85,25 +85,24 @@ export const RunsPageEvents = UiSchema.TaggedEnum({
 });
 export type RunsPageEvents = typeof RunsPageEvents.Type;
 
-export const rowId = (run: RunTarget): string => `${run.engine}/${run.runId}`;
+const rowId = (run: RunTarget): string => `${run.engine}/${run.runId}`;
 
-/** Reads the run list, within its deadline. */
-export const ReadRunList = Command.make("ReadRunList", { args: {} }, () =>
-  fetchEngineRuns.pipe(
-    Effect.timeoutOrElse({ duration: RUN_READ_TIMEOUT, orElse: () => Effect.fail(new ApiError({ message: "Engine run list read timed out." })) }),
-    Effect.flatMap((body) =>
-      Array.isArray(body.engine_runs) ? Effect.succeed(body.engine_runs) : Effect.fail(new ApiError({ message: "The engine run API returned an invalid run list." })),
-    ),
-    Effect.match({
-      onSuccess: (runs) => RunsPageMessage.SucceededReadList({ runs }),
-      onFailure: (cause) => RunsPageMessage.FailedReadList({ message: errorMessage(cause, "Engine runs unavailable.") }),
-    }),
+/** Reads the run list, within its deadline, as the message of its answer. */
+export const loadRunList = fetchEngineRuns.pipe(
+  Effect.timeoutOrElse({ duration: RUN_READ_TIMEOUT, orElse: () => Effect.fail(new ApiError({ message: "Engine run list read timed out." })) }),
+  Effect.flatMap((body) =>
+    Array.isArray(body.engine_runs) ? Effect.succeed(body.engine_runs) : Effect.fail(new ApiError({ message: "The engine run API returned an invalid run list." })),
   ),
+  Effect.match({
+    onSuccess: (runs) => RunsPageMessage.SucceededReadList({ runs }),
+    onFailure: (cause) => RunsPageMessage.FailedReadList({ message: errorMessage(cause, "Engine runs unavailable.") }),
+  }),
 );
 
-/** Reads one run as a span tree, within its deadline. */
-// `switch`: a read of another run interrupts the read before it, which aborts its request.
-export const ReadRun = Command.make("ReadRun", { args: { runKey: Schema.String, run: RunTargetValue }, mode: "switch" }, ({ runKey, run }) =>
+export const ReadRunList = Command.make("ReadRunList", { args: {} }, () => loadRunList);
+
+/** Reads one run as a span tree, within its deadline, as the message of its answer. */
+export const loadRun = (runKey: string, run: RunTarget) =>
   fetchEngineRun(run.engine, run.runId).pipe(
     Effect.timeoutOrElse({ duration: RUN_READ_TIMEOUT, orElse: () => Effect.fail(new ApiError({ message: "Engine run read timed out." })) }),
     Effect.flatMap((body) => Effect.try({ try: () => reviveEngineRun(body), catch: () => new ApiError({ message: "Engine run unavailable." }) })),
@@ -111,7 +110,11 @@ export const ReadRun = Command.make("ReadRun", { args: { runKey: Schema.String, 
       onSuccess: (revived) => RunsPageMessage.SucceededReadRun({ runKey, run: revived.run, spans: revived.spans }),
       onFailure: (cause) => RunsPageMessage.FailedReadRun({ runKey, message: errorMessage(cause, "Engine run unavailable.") }),
     }),
-  ),
+  );
+
+// `switch`: a read of another run interrupts the read before it, which aborts its request.
+export const ReadRun = Command.make("ReadRun", { args: { runKey: Schema.String, run: RunTargetValue }, mode: "switch" }, ({ runKey, run }) =>
+  loadRun(runKey, run),
 );
 
 /**
@@ -181,7 +184,7 @@ const RunsPageDef = Html.component({
 
 const toSelectedRow = (rowId: string) => RunsPageMessage.SelectedRow({ rowId });
 
-export const RunsPageNoDeps = RunsPageDef.make({
+const RunsPageNoDeps = RunsPageDef.make({
   init: () => ({
     list: "loading" as const,
     runs: [],
@@ -249,7 +252,7 @@ export const RunsPageNoDeps = RunsPageDef.make({
       // Named by the run, so a new run starts a new poll and reads at once.
       run !== null &&
         Subscription.make(
-          `run:${rowId(run)}`,
+          `run-${rowId(run)}`,
           Stream.tick(REFRESH).pipe(Stream.map(() => RunsPageMessage.TickedRun({ runKey: rowId(run), run }))),
         ),
     ];

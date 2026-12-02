@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 
-import { apiLabel } from "../src/ui/apiOrigin";
-import { cleanAddress, isPlainLeftClick, localPageTitle, localRoute, parseRoute, routePath, serverRoute, type Route } from "../src/ui/router";
+import { apiLabel } from "./apiOrigin";
+import { cleanAddress, isPlainLeftClick, localPageTitle, localRoute, parseRoute, routePath, serverRoute, type Route } from "./router";
 
 describe("the page routes", () => {
   it("read and write the Action log, Traces and Runs pages", () => {

@@ -28,7 +28,7 @@ const FILTER_PARAMS = {
 } as const satisfies Record<string, keyof Query>;
 
 /** The action log refused the query, such as a limit or a time it cannot read. The route answers 400. */
-export class ActionsQueryError extends Data.TaggedError("ActionsQueryError")<{ readonly message: string }> {}
+class ActionsQueryError extends Data.TaggedError("ActionsQueryError")<{ readonly message: string }> {}
 
 /** An Error from the action log is a refused query; anything else is foreign. */
 const queryFailure = (cause: unknown) =>

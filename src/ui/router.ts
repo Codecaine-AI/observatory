@@ -170,21 +170,12 @@ export function cleanAddress(route: Route, pathname: string, search: string): st
   return path === `${pathname}${search}` ? null : path;
 }
 
-/** The route of the address bar. A Work address with dropped values is replaced in place, with no new history entry. */
-export function readAddress(): Route {
-  const { pathname, search, hash } = window.location;
-  const route = parseRoute(pathname, search);
-  const clean = cleanAddress(route, pathname, search);
-  if (clean !== null) window.history.replaceState(window.history.state, "", `${clean}${hash}`);
-  return route;
-}
-
 /**
- * Writes a route to the address bar as a new history entry, so on a Session
- * page the back button walks the selection history. The same address adds no
- * entry.
+ * The route of an address, and the address to write in its place when its
+ * query holds a value the page drops (a Work or Workflows address), or null.
+ * The caller writes it with replaceState, so it adds no history entry.
  */
-export function pushAddress(route: Route): void {
-  const path = routePath(route);
-  if (path !== `${window.location.pathname}${window.location.search}`) window.history.pushState(null, "", path);
+export function readRoute(pathname: string, search: string): { readonly route: Route; readonly clean: string | null } {
+  const route = parseRoute(pathname, search);
+  return { route, clean: cleanAddress(route, pathname, search) };
 }

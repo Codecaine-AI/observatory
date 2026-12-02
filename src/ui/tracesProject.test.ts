@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 
-import type { RegistryProject } from "../src/ui/api";
-import { resolveTracesProject } from "../src/ui/tracesProject";
+import type { RegistryProject } from "./api";
+import { resolveTracesProject } from "./tracesProject";
 
 function project(id: string): RegistryProject {
   return {

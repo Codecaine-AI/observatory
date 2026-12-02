@@ -65,8 +65,12 @@ export class ReadTraceSessions extends Command.Service<ReadTraceSessions>()("obs
   args: { projectId: Schema.String, listRead: Schema.Number },
   success: TracesPageMessage,
 }) {
-  static readonly layer = this.toLayer(({ projectId, listRead }) =>
-    fetchTraceSessions(projectId).pipe(
+  static readonly layer = this.toLayer(({ projectId, listRead }) => loadTraceSessions(projectId, listRead));
+}
+
+/** Reads the project's trace sessions, within the list deadline, as the message of its answer. */
+export const loadTraceSessions = (projectId: string, listRead: number) =>
+  fetchTraceSessions(projectId).pipe(
       Effect.timeoutOrElse({ duration: LIST_TIMEOUT, orElse: () => Effect.fail(new ApiError({ message: "Trace session list timed out." })) }),
       Effect.flatMap((body) =>
         Array.isArray(body.trace_sessions)
@@ -75,11 +79,9 @@ export class ReadTraceSessions extends Command.Service<ReadTraceSessions>()("obs
       ),
       Effect.match({
         onSuccess: (sessions) => TracesPageMessage.SucceededReadList({ listRead, sessions }),
-        onFailure: (cause) => TracesPageMessage.FailedReadList({ listRead, message: errorMessage(cause, "Trace sessions unavailable.") }),
-      }),
-    ),
+      onFailure: (cause) => TracesPageMessage.FailedReadList({ listRead, message: errorMessage(cause, "Trace sessions unavailable.") }),
+    }),
   );
-}
 
 /** Reads one trace session's events, Pi sessions and runs. */
 export class ReadTraceDetail extends Command.Service<ReadTraceDetail>()("observatory/ReadTraceDetail", {
@@ -149,7 +151,7 @@ const TracesPageDef = Html.component({
   message: TracesPageMessage,
 });
 
-const listKeyOf = (project: { readonly tracesAvailable?: boolean | undefined }) => `list:${project.tracesAvailable !== false}`;
+const listKeyOf = (project: { readonly tracesAvailable?: boolean | undefined }) => `list-${project.tracesAvailable !== false}`;
 const toSelectedRow = (rowId: string) => TracesPageMessage.SelectedRow({ rowId });
 
 const noticeClass = "mb-3 shrink-0 rounded-[3px] border px-3 py-2 font-mono";

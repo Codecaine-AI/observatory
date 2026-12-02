@@ -5,7 +5,7 @@ import { Data, Effect, Schema } from "effect";
 import { runPromise } from "./run";
 
 /** registry.json, or the kernel.json of a project, cannot be read or is not valid. */
-export class RegistryError extends Data.TaggedError("RegistryError")<{ readonly message: string }> {}
+class RegistryError extends Data.TaggedError("RegistryError")<{ readonly message: string }> {}
 
 class FileReadFailed extends Data.TaggedError("FileReadFailed")<{ readonly cause: unknown }> {}
 

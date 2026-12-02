@@ -26,7 +26,7 @@ import { Context, Effect, Layer, Queue, Schema, Stream } from "effect";
 import { ENGINE_RUNS_API_PREFIX, fetchObservatoryMode } from "./api";
 import { ModeValue, RouteValue } from "./domain";
 import { LocalApp, RunsPage } from "./lazy";
-import { localRoute, pushAddress, readAddress, routePath, serverRoute, type Route } from "./router";
+import { localRoute, readRoute, routePath, serverRoute, type Route } from "./router";
 import { Theme, applyTheme } from "./theme";
 
 /** The wait before the next read of the mode after a failed read. */
@@ -43,6 +43,8 @@ const AppModel = Schema.Struct({
   mode: Schema.NullOr(ModeValue),
   /** The last mode read failed: the retry panel shows. */
   failed: Schema.Boolean,
+  /** A mode read is in flight: the 3 s wait starts only once it fails. */
+  reading: Schema.Boolean,
   /** The number of the latest mode read: an older read's answer is dropped. */
   attempt: Schema.Number,
   theme: Theme,
@@ -89,7 +91,13 @@ export class ReadMode extends Command.Service<ReadMode>()("observatory/ReadMode"
 export class PushAddress extends Command.Service<PushAddress>()("observatory/PushAddress", {
   args: { route: RouteValue },
 }) {
-  static readonly layer = this.toLayer(({ route }) => Effect.sync(() => pushAddress(route)));
+  static readonly layer = this.toLayer(({ route }) =>
+    Effect.sync(() => {
+      // Each new address is a history entry, so on a Session page the back button walks the selection history.
+      const path = routePath(route);
+      if (path !== `${window.location.pathname}${window.location.search}`) window.history.pushState(null, "", path);
+    }),
+  );
 }
 
 /** Server mode: the run list address `/runs` becomes `/workflows`, with no new history entry. */
@@ -111,7 +119,11 @@ class HistoryEvents extends Context.Service<HistoryEvents, { readonly moves: Str
       Effect.acquireRelease(
         Effect.sync(() => {
           const moved = () => {
-            Queue.offerUnsafe(queue, readAddress());
+            const { pathname, search, hash } = window.location;
+            const { route, clean } = readRoute(pathname, search);
+            // A Work address with dropped values is replaced in place.
+            if (clean !== null) window.history.replaceState(window.history.state, "", `${clean}${hash}`);
+            Queue.offerUnsafe(queue, route);
           };
           window.addEventListener("popstate", moved);
           return moved;
@@ -231,7 +243,7 @@ const addressFixes = (next: AppModel) => (next.mode === "server" && isAllRuns(ne
 
 export const AppNoDeps = AppDef.make({
   init: ($) =>
-    $.set({ mode: null, failed: false, attempt: 0, theme: $.props.initialTheme, route: $.props.initialRoute, runTitle: null }).run(
+    $.set({ mode: null, failed: false, reading: true, attempt: 0, theme: $.props.initialTheme, route: $.props.initialRoute, runTitle: null }).run(
       StoreTheme.make({ theme: $.props.initialTheme }),
       ReadMode.make({ attempt: 0 }),
     ),
@@ -239,18 +251,18 @@ export const AppNoDeps = AppDef.make({
     SucceededReadMode: ($, { attempt, mode }) =>
       {
       if (attempt !== $.model.attempt) return $.model;
-      const next: AppModel = { ...$.model, mode, failed: false };
+      const next: AppModel = { ...$.model, mode, failed: false, reading: false };
       return $.set(next).run(...addressFixes(next));
     },
-    FailedReadMode: ($, { attempt }) => (attempt !== $.model.attempt ? $.model : $.evolve({ failed: true })),
+    FailedReadMode: ($, { attempt }) => (attempt !== $.model.attempt ? $.model : $.evolve({ failed: true, reading: false })),
     ClickedRetry: ($) => {
       const attempt = $.model.attempt + 1;
-      return $.evolve({ attempt }).run(ReadMode.make({ attempt }));
+      return $.evolve({ attempt, reading: true }).run(ReadMode.make({ attempt }));
     },
     TickedModeRetry: ($, { attempt }) => {
       if (attempt !== $.model.attempt || $.model.mode !== null) return $.model;
       const next = attempt + 1;
-      return $.evolve({ attempt: next }).run(ReadMode.make({ attempt: next }));
+      return $.evolve({ attempt: next, reading: true }).run(ReadMode.make({ attempt: next }));
     },
     ChangedHistory: ($, { route }) => {
       const next: AppModel = { ...$.model, route };
@@ -279,8 +291,9 @@ export const AppNoDeps = AppDef.make({
     // Named by the attempt, so Retry drops the wait of the attempt before it.
     model.mode === null &&
       model.failed &&
+      !model.reading &&
       Subscription.make(
-        `mode-retry:${model.attempt}`,
+        `mode-retry-${model.attempt}`,
         Stream.fromEffect(Effect.sleep(MODE_RETRY)).pipe(Stream.map(() => AppMessage.TickedModeRetry({ attempt: model.attempt }))),
       ),
   ],
