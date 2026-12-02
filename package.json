@@ -24,6 +24,8 @@
     "@codecaine-ai/prompt-kit": "link:@codecaine-ai/prompt-kit",
     "@effect/platform-bun": "4.1.6",
     "@effect/ui": "file:.mirror/effect-ui-0.0.0-9a74c82.tgz",
+    "@effect/ui-devtools": "file:.mirror/effect-ui-devtools-0.0.0-9a74c82.tgz",
+    "@effect/ui-kit": "file:.mirror/effect-ui-kit-0.0.0-9a74c82.tgz",
     "effect": "4.1.6",
     "elysia": "^1.2.0"
   },
@@ -37,5 +39,9 @@
     "typescript": "7.0.2",
     "vite": "^7.3.0",
     "vitest": "5.1.1"
+  },
+  "overrides": {
+    "@effect/ui": "file:.mirror/effect-ui-0.0.0-9a74c82.tgz",
+    "@effect/ui-kit": "file:.mirror/effect-ui-kit-0.0.0-9a74c82.tgz"
   }
 }

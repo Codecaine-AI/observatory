@@ -16,6 +16,8 @@
         "@codecaine-ai/prompt-kit": "link:@codecaine-ai/prompt-kit",
         "@effect/platform-bun": "4.1.6",
         "@effect/ui": "file:.mirror/effect-ui-0.0.0-9a74c82.tgz",
+        "@effect/ui-devtools": "file:.mirror/effect-ui-devtools-0.0.0-9a74c82.tgz",
+        "@effect/ui-kit": "file:.mirror/effect-ui-kit-0.0.0-9a74c82.tgz",
         "effect": "4.1.6",
         "elysia": "^1.2.0",
       },
@@ -31,6 +33,10 @@
         "vitest": "5.1.1",
       },
     },
+  },
+  "overrides": {
+    "@effect/ui": "file:.mirror/effect-ui-0.0.0-9a74c82.tgz",
+    "@effect/ui-kit": "file:.mirror/effect-ui-kit-0.0.0-9a74c82.tgz",
   },
   "packages": {
     "@alloc/quick-lru": ["@alloc/quick-lru@5.2.0", "", {}, "sha512-UrcABB+4bUrFABwbluTIBErXwvbsU/V7TZWfmbgJfbkwiBuziS9gxdODUyuiecfdGQ85jglMW6juS3+z5TsKLw=="],
@@ -60,6 +66,10 @@
     "@effect/platform-node-shared": ["@effect/platform-node-shared@4.1.6", "", { "dependencies": { "@types/ws": "^8.18.2", "ws": "^8.23.0" }, "peerDependencies": { "effect": "^4.1.6" } }, "sha512-RWKHX5TEZet2KC/NlBu5prBkZT30m6h8YTSWfJM0wIw0BNMkfEzCuH6N5HOw8mUudclWp5z1XTzsZ7xg0h+6Qw=="],
 
     "@effect/ui": ["@effect/ui@.mirror/effect-ui-0.0.0-9a74c82.tgz", { "peerDependencies": { "effect": "^4.1.4" } }, "sha512-xRMIsTr10BUq4al8O/nSf2bojFWhZWil20eWbqpMCgUhbF+eVt4w+FsRsy2dABMzKw92xT1zYqlOkkcMb77/wA=="],
+
+    "@effect/ui-devtools": ["@effect/ui-devtools@.mirror/effect-ui-devtools-0.0.0-9a74c82.tgz", { "peerDependencies": { "@effect/platform-node": "^4.1.4", "@effect/ui": "^0.0.0-9a74c82", "@effect/ui-kit": "^0.0.0-9a74c82", "effect": "^4.1.4" }, "optionalPeers": ["@effect/platform-node"], "bin": { "effect-ui-devtools": "./dist/node/internal/bin.js" } }, "sha512-2bQitKAHLdW+ExLclhEkpZxv9blgoPxWt0Df3uBVPU3H79cuk7VVdux8KhZobr1LfdBmrb87Go7ncrenjFR17A=="],
+
+    "@effect/ui-kit": ["@effect/ui-kit@.mirror/effect-ui-kit-0.0.0-9a74c82.tgz", { "peerDependencies": { "@effect/ui": "^0.0.0-9a74c82", "effect": "^4.1.6" } }, "sha512-7tfqKsDA1QOz/DSKmqsGiAAJdpYuIuWv63mNCZcELPnK3JKz9HJi3YZNZGH1pSeNr4XsBGiADSbfpiG/HQG9Yw=="],
 
     "@effect/vitest": ["@effect/vitest@4.1.6", "", { "peerDependencies": { "effect": "^4.1.6", "vitest": ">=5.0.0 <6.0.0" } }, "sha512-Knb13gPhDbtOuNUnPXE/Sl+UvrKFHRATwU2vy+DGQCpjK1yI3oy1feQo1g2X8ZdOdc63sJB7HJXCMNsDy8xYvg=="],
 
