@@ -11,6 +11,7 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
+    "noUncheckedSideEffectImports": false,
     "noEmit": true,
     "types": ["bun", "react", "react-dom"],
     "paths": {
@@ -20,6 +21,15 @@
       "react-dom/*": ["./node_modules/@types/react-dom/*"]
     }
   },
-  "include": ["src", "scripts", "test"],
-  "exclude": ["node_modules", "dist", "coverage"]
+  // The Effect half, and the gate's project. tsconfig.ui.json checks the React UI (UI batch 4.3).
+  "include": ["src/server", "src/lib", "src/api-port.ts", "src/wire.ts", "scripts", "test"],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "coverage",
+    "test/actions-api.test.ts",
+    "test/router.test.ts",
+    "test/runs-page.test.ts",
+    "test/traces-project.test.ts"
+  ]
 }

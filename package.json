@@ -9,7 +9,7 @@
     "ui": "bunx --bun vite --config src/ui/vite.config.ts",
     "build": "bunx --bun vite build --config src/ui/vite.config.ts",
     "test": "bun test",
-    "typecheck": "bunx --bun tsc -p tsconfig.json --noEmit"
+    "typecheck": "bunx --bun tsc -p tsconfig.json --noEmit && bunx --bun tsc -p tsconfig.ui.json --noEmit"
   },
   "dependencies": {
     "@codecaine-ai/action-log": "link:@codecaine-ai/action-log",
@@ -22,6 +22,7 @@
     "@codecaine-ai/agent-kernel-viewer-ui": "link:@codecaine-ai/agent-kernel-viewer-ui",
     "@codecaine-ai/design-system": "link:@codecaine-ai/design-system",
     "@codecaine-ai/prompt-kit": "link:@codecaine-ai/prompt-kit",
+    "effect": "4.1.6",
     "elysia": "^1.2.0",
     "react": "19.2.3",
     "react-dom": "19.2.3"
@@ -34,7 +35,7 @@
     "@vitejs/plugin-react": "^5.1.2",
     "happy-dom": "20.11.1",
     "tailwindcss": "^4",
-    "typescript": "^5",
+    "typescript": "7.0.2",
     "vite": "^7.3.0"
   }
 }

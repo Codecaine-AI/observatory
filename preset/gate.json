@@ -1,0 +1,13 @@
+{
+  "lane": "effect",
+  "exclude": [
+    "src/ui",
+    "src/lib/invariant.ts",
+    ".bun-cache"
+  ],
+  "reason": {
+    "src/ui": "The React UI unit. It stays on React until its UI batch (4.3)",
+    "src/lib/invariant.ts": "The copy of @codecaine/invariant, the one module that may throw (plan question Q3)",
+    ".bun-cache": "The local bun package cache that bunfig.toml sets (git-ignored): third-party package files, not repo code"
+  }
+}
