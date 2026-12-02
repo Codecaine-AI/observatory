@@ -10,7 +10,7 @@
     "build": "bunx --bun vite build --config src/ui/vite.config.ts",
     "test": "bun test && bun --bun vitest --run",
     "typecheck": "bunx --bun tsc -p tsconfig.json --noEmit && bunx --bun tsc -p tsconfig.ui.json --noEmit",
-    "mirror": "gh release download effect-ui-9a74c82 -R Codecaine-AI/stack-port -D .mirror --skip-existing -p \"effect-ui-0.0.0-*\" && shasum -a 256 -c mirror.sha256"
+    "mirror": "gh release download effect-ui-9a74c82 -R Codecaine-AI/stack-port -D .mirror --skip-existing && shasum -a 256 -c mirror.sha256"
   },
   "dependencies": {
     "@codecaine-ai/action-log": "link:@codecaine-ai/action-log",
