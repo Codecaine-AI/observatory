@@ -46,6 +46,8 @@ const apiProxy: ProxyOptions = {
 export default defineConfig(({ command }) => ({
   root: UI_DIR,
   appType: "spa",
+  // EFFECT_UI_DEVTOOLS_SERVER reaches the dev build as import.meta.env (see main.ts).
+  envPrefix: ["VITE_", "EFFECT_UI_"],
   define: {
     // The API the dev server proxies to, for the local sidebar. A build is served beside the API at the same origin.
     __OBSERVATORY_API_TARGET__: JSON.stringify(command === "serve" ? API_TARGET : ""),
