@@ -36,11 +36,7 @@ import { Config, ConfigProvider, Data, Effect, Option, Redacted } from "effect";
 
 import { runSync } from "./run";
 
-export {
-  ARCHON_HOME_KERNEL_PREFIX,
-  ENGINE_RUNS_API_PREFIX,
-  type ObservatoryMode,
-} from "../wire";
+export { type ObservatoryMode } from "../wire";
 
 /**
  * Engine runs: the runs of the workflow engine in one Archon home, read
@@ -109,10 +105,10 @@ export interface EngineRunSettings {
 const MIB = 1024 * 1024;
 
 /** An environment variable holds a value Observatory cannot use. */
-export class InvalidSetting extends Data.TaggedError("InvalidSetting")<{ readonly message: string }> {}
+class InvalidSetting extends Data.TaggedError("InvalidSetting")<{ readonly message: string }> {}
 
 /** Server mode was asked for without a trace ClickHouse to read its runs from. */
-export class ServerModeNeedsGateway extends Data.TaggedError("ServerModeNeedsGateway")<{ readonly message: string }> {}
+class ServerModeNeedsGateway extends Data.TaggedError("ServerModeNeedsGateway")<{ readonly message: string }> {}
 
 export const serverModeNeedsGateway = () =>
   new ServerModeNeedsGateway({ message: "Server mode needs TRACES_SQL_PASSWORD: its runs come from ClickHouse." });
@@ -131,7 +127,7 @@ function readFrom<A, E>(read: Effect.Effect<A, E>, env: Env | undefined): A {
 }
 
 /** OBSERVATORY_BLOCK_CACHE_MB: the budget in MiB, a whole number from 0 to 65536. Unset means the default. */
-export const blockCacheBytesConfig = Effect.gen(function* () {
+const blockCacheBytesConfig = Effect.gen(function* () {
   const value = yield* setting("OBSERVATORY_BLOCK_CACHE_MB");
   if (value === "") return DEFAULT_BLOCK_CACHE_BYTES;
   if (!/^\d{1,5}$/.test(value) || Number(value) > 65_536) {
@@ -187,10 +183,6 @@ export const engineRunSettingsConfig = Effect.gen(function* () {
   return settings;
 });
 
-/** The sync facade of `blockCacheBytesConfig`. It throws an InvalidSetting. */
-export function blockCacheBytesFromEnv(env?: Env): number {
-  return readFrom(blockCacheBytesConfig, env);
-}
 
 /** The sync facade of `observatoryModeConfig`. It throws an InvalidSetting. */
 export function observatoryModeFromEnv(env?: Env): ObservatoryMode {

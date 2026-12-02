@@ -8,14 +8,14 @@
     "api": "bun run src/server/index.ts",
     "ui": "bunx --bun vite --config src/ui/vite.config.ts",
     "build": "bunx --bun vite build --config src/ui/vite.config.ts",
-    "test": "bun test",
-    "typecheck": "bunx --bun tsc -p tsconfig.json --noEmit && bunx --bun tsc -p tsconfig.ui.json --noEmit"
+    "test": "bun test && bun --bun vitest --run",
+    "typecheck": "bunx --bun tsc -p tsconfig.json --noEmit && bunx --bun tsc -p tsconfig.ui.json --noEmit",
+    "mirror": "gh release download effect-ui-9a74c82 -R Codecaine-AI/stack-port -D .mirror --skip-existing -p \"effect-ui-0.0.0-*\" && shasum -a 256 -c mirror.sha256"
   },
   "dependencies": {
     "@codecaine-ai/action-log": "link:@codecaine-ai/action-log",
     "@codecaine-ai/agent-kernel": "link:@codecaine-ai/agent-kernel",
     "@codecaine-ai/agent-kernel-db": "link:@codecaine-ai/agent-kernel-db",
-    "@codecaine-ai/agent-kernel-protocol": "link:@codecaine-ai/agent-kernel-protocol",
     "@codecaine-ai/agent-kernel-viewer-core": "link:@codecaine-ai/agent-kernel-viewer-core",
     "@codecaine-ai/agent-kernel-viewer-read-service": "link:@codecaine-ai/agent-kernel-viewer-read-service",
     "@codecaine-ai/agent-kernel-viewer-shell": "link:@codecaine-ai/agent-kernel-viewer-shell",
@@ -23,20 +23,19 @@
     "@codecaine-ai/design-system": "link:@codecaine-ai/design-system",
     "@codecaine-ai/prompt-kit": "link:@codecaine-ai/prompt-kit",
     "@effect/platform-bun": "4.1.6",
+    "@effect/ui": "file:.mirror/effect-ui-0.0.0-9a74c82.tgz",
     "effect": "4.1.6",
-    "elysia": "^1.2.0",
-    "react": "19.2.3",
-    "react-dom": "19.2.3"
+    "elysia": "^1.2.0"
   },
   "devDependencies": {
+    "@effect/vitest": "4.1.6",
     "@tailwindcss/postcss": "^4",
     "@types/bun": "latest",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "@vitejs/plugin-react": "^5.1.2",
     "happy-dom": "20.11.1",
+    "playwright": "1.64.1",
     "tailwindcss": "^4",
     "typescript": "7.0.2",
-    "vite": "^7.3.0"
+    "vite": "^7.3.0",
+    "vitest": "5.1.1"
   }
 }

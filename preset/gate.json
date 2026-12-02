@@ -1,11 +1,15 @@
 {
-  "lane": "effect",
+  "lane": "all",
   "exclude": [
-    "src/ui",
-    ".bun-cache"
+    ".bun-cache",
+    "src/lib/invariant.ts",
+    "browser",
+    "src/ui/**/*.browser.fixture.ts"
   ],
   "reason": {
-    "src/ui": "The React UI unit. It stays on React until its UI batch (4.3)",
-    ".bun-cache": "The local bun package cache that bunfig.toml sets (git-ignored): third-party package files, not repo code"
+    ".bun-cache": "The local bun package cache that bunfig.toml sets (git-ignored): third-party package files, not repo code",
+    "src/lib/invariant.ts": "The copy of @codecaine/invariant, the one module that may throw (plan question Q3).",
+    "browser": "The browser-check page: it runs the fixtures of the browser checks. It runs only under the browser checks.",
+    "src/ui/**/*.browser.fixture.ts": "Browser-check fixtures: test pages the browser checks load through browser/main.ts. They are test code, never shipped."
   }
 }

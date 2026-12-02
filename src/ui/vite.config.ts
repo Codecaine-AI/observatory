@@ -2,7 +2,6 @@ import { realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/postcss";
-import react from "@vitejs/plugin-react";
 import { defineConfig, type ProxyOptions } from "vite";
 
 const UI_DIR = dirname(fileURLToPath(import.meta.url));
@@ -47,7 +46,6 @@ const apiProxy: ProxyOptions = {
 export default defineConfig(({ command }) => ({
   root: UI_DIR,
   appType: "spa",
-  plugins: [react()],
   define: {
     // The API the dev server proxies to, for the local sidebar. A build is served beside the API at the same origin.
     __OBSERVATORY_API_TARGET__: JSON.stringify(command === "serve" ? API_TARGET : ""),
@@ -56,8 +54,9 @@ export default defineConfig(({ command }) => ({
     postcss: { plugins: [tailwindcss()] },
   },
   resolve: {
-    // The viewer packages import each other; resolve them from Observatory's links only.
-    dedupe: ["react", "react-dom", ...LINKED_SOURCE_PACKAGES],
+    // The viewer packages import each other and @effect/ui; resolve each from Observatory's links only,
+    // so one copy of the Effect UI runtime serves the app and the views.
+    dedupe: ["@effect/ui", "effect", ...LINKED_SOURCE_PACKAGES],
   },
   optimizeDeps: {
     exclude: LINKED_SOURCE_PACKAGES,

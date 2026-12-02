@@ -1,0 +1,17 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "src/server/index.ts",
+    "src/run-main.ts",
+    "src/ui/main.ts",
+    "src/ui/vite.config.ts",
+    "scripts/*.ts",
+    "test/**/*.{ts,tsx,js,jsx}",
+    "src/ui/**/*.test.ts",
+    "src/ui/**/*.browser.fixture.ts",
+    "browser/main.ts",
+    "browser/vite.config.ts",
+    "vitest.config.ts"
+  ],
+  "ignoreBinaries": ["gh", "shasum", "mkfifo"]
+}

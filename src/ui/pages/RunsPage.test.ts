@@ -1,9 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, it } from "@effect/vitest";
 
-import { runSubtitle } from "../src/ui/pages/RunsPage";
+import { routePath } from "../router";
+import { runSessionRoute } from "./RunSessionLink";
+import { runSubtitle } from "./RunsPage";
 
 describe("the run list", () => {
-  test("names each run by its short id and its start time in UTC, in both modes", () => {
+  it("names each run by its short id and its start time in UTC, in both modes", () => {
     expect(runSubtitle({ runId: "c5993f42-7c8b-4c1d-9e0f-000000000001", startedAt: "2026-11-17T11:53:37.000Z" })).toBe(
       "run c5993f42 · 2026-11-17 11:53:37 UTC",
     );
@@ -14,9 +16,7 @@ describe("the run list", () => {
 });
 
 describe("the run page in server mode", () => {
-  test("links a run to its Session with the run node selected, and shows no link when no Session holds it", async () => {
-    const { runSessionRoute } = await import("../src/ui/ServerApp");
-    const { routePath } = await import("../src/ui/router");
+  it("links a run to its Session with the run node selected, and shows no link when no Session holds it", () => {
     const node = { kind: "run" as const, id: "(archon, c5993f42-7c8b)" };
     const session = { id: "ses_0FIXTURE000000000000000001", title: "Made-up Session", phase: "run", statusGroup: "active" };
     const route = runSessionRoute({ node, runNode: null, session });

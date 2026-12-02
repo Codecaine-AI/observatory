@@ -15,9 +15,10 @@ stay runnable and viewable on their own.
 - New peer repo: `Core/observatory`. Consumes `@codecaine-ai/agent-kernel*` viewer/db
   packages and `@codecaine-ai/prompt-kit` via `link:` dependencies. Its
   `src/ui/vite.config.ts` handles linked TypeScript source with fs allowances,
-  React dedup, and prebundle exclusions.
+  Effect UI dedup, and prebundle exclusions.
 - Stack: Bun + TypeScript. Server: Elysia (match canvas-agent). UI: Vite +
-  React using `@codecaine-ai/agent-kernel-viewer-shell` / `viewer-ui` / `viewer-core`.
+  Effect UI using the `/effect` entries of `@codecaine-ai/agent-kernel-viewer-shell` /
+  `viewer-ui`, and `viewer-core`.
 - Ports: API `4890`, UI dev server `4891` (unused across Core; existing usage:
   2455, 3998, 3999, 4173, 4800–4811, 4820, 4830, 5174, 8788).
 - `scripts/dev.ts` launcher spawns API + UI, kills both on exit (same pattern

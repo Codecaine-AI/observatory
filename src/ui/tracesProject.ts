@@ -12,7 +12,7 @@ type TracesProject =
  * falls back to another project: an unknown id is "not found".
  */
 export function resolveTracesProject(
-  projects: RegistryProject[],
+  projects: ReadonlyArray<RegistryProject>,
   projectId: string | null,
   loading: boolean,
 ): TracesProject {

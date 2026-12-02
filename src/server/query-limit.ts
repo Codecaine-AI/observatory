@@ -19,7 +19,7 @@ type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Resp
 /** The most ClickHouse queries that one API process runs at a time: the limit of the traces_ro user. */
 export const MAX_CLICKHOUSE_QUERIES = 2;
 /** The most queries that wait for a slot: at about 0.3 s a query, the last one waits about 10 s. */
-export const MAX_WAITING_QUERIES = 64;
+const MAX_WAITING_QUERIES = 64;
 
 /**
  * A fetch that runs at most `max` requests at a time, in the order they came,

@@ -1,7 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, it } from "@effect/vitest"
 
-import type { RegistryProject } from "../src/ui/api";
-import { resolveTracesProject } from "../src/ui/tracesProject";
+import type { RegistryProject } from "./api";
+import { resolveTracesProject } from "./tracesProject";
 
 function project(id: string): RegistryProject {
   return {
@@ -18,21 +18,21 @@ function project(id: string): RegistryProject {
 describe("the Traces page project", () => {
   const projects = [project("alpha"), project("beta")];
 
-  test("is the first project when the route names none", () => {
+  it("is the first project when the route names none", () => {
     expect(resolveTracesProject(projects, null, false)).toEqual({
       kind: "project",
       project: projects[0]!,
     });
   });
 
-  test("is the named project when the registry has it", () => {
+  it("is the named project when the registry has it", () => {
     expect(resolveTracesProject(projects, "beta", false)).toEqual({
       kind: "project",
       project: projects[1]!,
     });
   });
 
-  test("is not found for an unknown id, never another project", () => {
+  it("is not found for an unknown id, never another project", () => {
     expect(resolveTracesProject([project("alpha")], "beta", false)).toEqual({
       kind: "not-found",
       projectId: "beta",
@@ -44,7 +44,7 @@ describe("the Traces page project", () => {
     });
   });
 
-  test("waits for the first registry read before it says not found", () => {
+  it("waits for the first registry read before it says not found", () => {
     expect(resolveTracesProject([], "beta", true)).toEqual({ kind: "loading" });
     expect(resolveTracesProject([], null, false)).toEqual({ kind: "none" });
   });

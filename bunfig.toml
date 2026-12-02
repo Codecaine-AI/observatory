@@ -3,3 +3,7 @@ globalDir = "./.bun-links"
 
 [install.cache]
 dir = "./.bun-cache"
+
+# bun test runs the API, launcher and registry suite in test/. The Effect UI tests (src/ui) run under vitest.
+[test]
+root = "test"

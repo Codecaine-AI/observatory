@@ -1,10 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, it } from "@effect/vitest"
 
-import { apiLabel } from "../src/ui/apiOrigin";
-import { cleanAddress, isPlainLeftClick, localPageTitle, localRoute, parseRoute, routePath, serverRoute, type Route } from "../src/ui/router";
+import { apiLabel } from "./apiOrigin";
+import { cleanAddress, isPlainLeftClick, localPageTitle, localRoute, parseRoute, routePath, serverRoute, type Route } from "./router";
 
 describe("the page routes", () => {
-  test("read and write the Action log, Traces and Runs pages", () => {
+  it("read and write the Action log, Traces and Runs pages", () => {
     const routes: [string, Route][] = [
       ["/", { page: "actions" }],
       ["/traces", { page: "traces", projectId: null }],
@@ -20,7 +20,7 @@ describe("the page routes", () => {
     }
   });
 
-  test("read and write the Work, Session and Workflows pages", () => {
+  it("read and write the Work, Session and Workflows pages", () => {
     const routes: [string, Route][] = [
       ["/work", { page: "work" }],
       ["/sessions/ses_01JZ8Q4V6X2M9R3T5W7Y1A3C5E", { page: "session", sessionId: "ses_01JZ8Q4V6X2M9R3T5W7Y1A3C5E" }],
@@ -35,7 +35,7 @@ describe("the page routes", () => {
     expect(parseRoute("/sessions")).toEqual({ page: "actions" });
   });
 
-  test("keep the search and filters of Work in the query, so a reload and the back button restore them", () => {
+  it("keep the search and filters of Work in the query, so a reload and the back button restore them", () => {
     const route: Route = { page: "work", filter: { search: "Session Trees", phase: "run", machine: "dev-01" } };
     const path = routePath(route);
     expect(path).toBe("/work?search=Session+Trees&phase=run&machine=dev-01");
@@ -46,7 +46,7 @@ describe("the page routes", () => {
     expect(parseRoute("/work", "?search=")).toEqual({ page: "work" });
   });
 
-  test("clean a Work address that holds a value the page drops, and leave a clean address and other pages alone", () => {
+  it("clean a Work address that holds a value the page drops, and leave a clean address and other pages alone", () => {
     const clean = (path: string, search: string) => cleanAddress(parseRoute(path, search), path, search);
     expect(clean("/work", "?phase=bogus")).toBe("/work");
     expect(clean("/work", "?search=trace&phase=DONE&machine=command-center")).toBe("/work?search=trace&machine=command-center");
@@ -60,27 +60,27 @@ describe("the page routes", () => {
     expect(clean("/workflows", "?workflow=budget-nightly")).toBeNull();
   });
 
-  test("keep the selected workflow of the Workflows tab in the query", () => {
+  it("keep the selected workflow of the Workflows tab in the query", () => {
     const route: Route = { page: "workflows", workflow: "budget-nightly" };
     expect(routePath(route)).toBe("/workflows?workflow=budget-nightly");
     expect(parseRoute("/workflows", "?workflow=budget-nightly")).toEqual(route);
     expect(parseRoute("/workflows", "?workflow=")).toEqual({ page: "workflows" });
   });
 
-  test("name each local page in the tab, and leave the Runs page to name itself", () => {
+  it("name each local page in the tab, and leave the Runs page to name itself", () => {
     expect(localPageTitle({ page: "actions" }, null)).toBe("Action log");
     expect(localPageTitle({ page: "traces", projectId: "simple-research" }, "Simple Research")).toBe("Simple Research · Traces");
     expect(localPageTitle({ page: "traces", projectId: null }, null)).toBe("Traces");
     expect(localPageTitle({ page: "runs", run: null }, null)).toBeNull();
   });
 
-  test("label the API by the target the dev server proxies to, else by the page's own origin", () => {
+  it("label the API by the target the dev server proxies to, else by the page's own origin", () => {
     expect(apiLabel("http://127.0.0.1:4160", "127.0.0.1:4161")).toBe("API 127.0.0.1:4160");
     expect(apiLabel("", "observatory.example:443")).toBe("API observatory.example:443");
     expect(apiLabel("", "")).toBe("API");
   });
 
-  test("read and write the Orphans and Unlinked calls pages, which only server mode has", () => {
+  it("read and write the Orphans and Unlinked calls pages, which only server mode has", () => {
     for (const [path, route] of [
       ["/orphans", { page: "orphans" }],
       ["/unlinked-calls", { page: "unlinked-calls" }],
@@ -92,7 +92,7 @@ describe("the page routes", () => {
     }
   });
 
-  test("keep the range of the Tokens page in the query, leave out the default 7d, and read a range that is not one of the 4 as the default", () => {
+  it("keep the range of the Tokens page in the query, leave out the default 7d, and read a range that is not one of the 4 as the default", () => {
     for (const [path, route] of [
       ["/tokens", { page: "tokens" }],
       ["/tokens?range=1d", { page: "tokens", range: "1d" }],
@@ -107,7 +107,7 @@ describe("the page routes", () => {
     expect(parseRoute("/tokens", "?range=90d")).toEqual({ page: "tokens" });
   });
 
-  test("keep the selected node and call of a Session in the query, with ids that hold colons and slashes", () => {
+  it("keep the selected node and call of a Session in the query, with ids that hold colons and slashes", () => {
     const sessionId = "ses_01JZ8Q4V6X2M9R3T5W7Y1A3C5E";
     const call = "0f0e0d0c-0b0a-4908-8706-050403020100";
     const routes: Route[] = [
@@ -124,7 +124,7 @@ describe("the page routes", () => {
     expect(routePath(routes[1]!)).toBe(`/sessions/${sessionId}?node=conversation%3Aclaude%3A22222222%2Fagent-a8b7&call=${call}`);
   });
 
-  test("read a Session query value that breaks its rule as not set", () => {
+  it("read a Session query value that breaks its rule as not set", () => {
     const sessionId = "ses_01JZ8Q4V6X2M9R3T5W7Y1A3C5E";
     expect(parseRoute(`/sessions/${sessionId}`, "?node=planet:x&call=0f0e0d0c-0b0a-4908-8706-050403020100")).toEqual({ page: "session", sessionId });
     expect(parseRoute(`/sessions/${sessionId}`, "?node=thread:t1&call=not-a-uuid")).toEqual({ page: "session", sessionId, node: { kind: "thread", id: "t1" } });
@@ -133,7 +133,7 @@ describe("the page routes", () => {
     expect(localRoute(parseRoute(`/sessions/${sessionId}`, "?node=thread:t1"))).toEqual({ page: "actions" });
   });
 
-  test("show the Work tab in server mode for the pages it does not have, and keep the run page", () => {
+  it("show the Work tab in server mode for the pages it does not have, and keep the run page", () => {
     expect(serverRoute(parseRoute("/"))).toEqual({ page: "work" });
     expect(serverRoute(parseRoute("/traces/canvas"))).toEqual({ page: "work" });
     expect(serverRoute(parseRoute("/nowhere"))).toEqual({ page: "work" });
@@ -144,7 +144,7 @@ describe("the page routes", () => {
     expect(serverRoute(parseRoute("/runs/"))).toEqual({ page: "workflows" });
   });
 
-  test("show the Action log in local mode for the Session pages, and keep its own pages", () => {
+  it("show the Action log in local mode for the Session pages, and keep its own pages", () => {
     for (const path of ["/work", "/workflows", "/sessions/ses_01JZ8Q4V6X2M9R3T5W7Y1A3C5E"]) {
       expect(localRoute(parseRoute(path))).toEqual({ page: "actions" });
     }
@@ -152,12 +152,12 @@ describe("the page routes", () => {
     expect(localRoute(parseRoute("/runs"))).toEqual({ page: "runs", run: null });
   });
 
-  test("send an unknown path to the Action log", () => {
+  it("send an unknown path to the Action log", () => {
     expect(parseRoute("/nowhere")).toEqual({ page: "actions" });
     expect(parseRoute("/traces/a/b")).toEqual({ page: "actions" });
   });
 
-  test("keep a malformed percent escape as written instead of throwing", () => {
+  it("keep a malformed percent escape as written instead of throwing", () => {
     expect(parseRoute("/traces/%")).toEqual({ page: "traces", projectId: "%" });
     expect(parseRoute("/traces/%E0%A4%A")).toEqual({ page: "traces", projectId: "%E0%A4%A" });
     expect(parseRoute("/runs/archon/%")).toEqual({ page: "runs", run: { engine: "archon", runId: "%" } });
@@ -174,7 +174,7 @@ describe("a route link click", () => {
     defaultPrevented: false,
   };
 
-  test("navigates in the page only on a plain left click", () => {
+  it("navigates in the page only on a plain left click", () => {
     expect(isPlainLeftClick(plain)).toBe(true);
     expect(isPlainLeftClick({ ...plain, metaKey: true })).toBe(false);
     expect(isPlainLeftClick({ ...plain, ctrlKey: true })).toBe(false);

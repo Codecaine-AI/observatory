@@ -1,13 +1,23 @@
 {
   "extends": "./tsconfig.json",
-  // The React UI and its tests. It stays on React until its UI batch (4.3).
-  "include": [
-    "src/ui",
-    "test/**/*.tsx",
-    "test/actions-api.test.ts",
-    "test/router.test.ts",
-    "test/runs-page.test.ts",
-    "test/traces-project.test.ts"
-  ],
+  // The Effect UI app (src/ui), its tests and the browser checks, with the preset's strict options: Effect UI
+  // needs exactOptionalPropertyTypes.
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    // Linked sibling sources (prompt-kit's React surface helper) still hold TSX. Their React types come from
+    // the core root, as Observatory no longer installs React.
+    "jsx": "react-jsx",
+    "paths": {
+      "react": ["../node_modules/@types/react"],
+      "react/*": ["../node_modules/@types/react/*"],
+      "react-dom": ["../node_modules/@types/react-dom"],
+      "react-dom/*": ["../node_modules/@types/react-dom/*"]
+    }
+  },
+  "include": ["src/ui", "browser", "vitest.config.ts"],
   "exclude": ["node_modules", "dist", "coverage"]
 }
