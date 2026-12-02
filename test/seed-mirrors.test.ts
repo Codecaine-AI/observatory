@@ -90,6 +90,19 @@ describe("seed-mirrors.sh", () => {
     expect(r.stderr).toContain("has no mirror.sha256");
   });
 
+  test("a core root passes when only a nested member repo installs from .mirror", () => {
+    // The deploy slot: the core root is a repo, and each member is a nested repo inside it.
+    writeFileSync(join(repo, ".gitignore"), "member-a/\n");
+    writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "core-root", workspaces: ["member-a"] }));
+    git("add", "-A");
+    git("-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-qm", "root");
+    const nested = join(repo, "member-a");
+    mkdirSync(nested);
+    Bun.spawnSync(["git", "-C", nested, "init", "-q"]);
+    writeFileSync(join(nested, "package.json"), JSON.stringify({ dependencies: { "@effect/ui": `file:.mirror/${NAMES[0]}` } }));
+    expect(run().code).toBe(0);
+  });
+
   test("a member that does not use .mirror needs nothing", () => {
     writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "plain-member" }));
     expect(run().code).toBe(0);
