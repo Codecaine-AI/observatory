@@ -1,40 +1,59 @@
 import { readFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { Schema } from "effect"
+import { Data, Effect, Schema } from "effect";
 
+import { runPromise } from "./run";
+
+/** registry.json, or the kernel.json of a project, cannot be read or is not valid. */
+export class RegistryError extends Data.TaggedError("RegistryError")<{ readonly message: string }> {}
+
+class FileReadFailed extends Data.TaggedError("FileReadFailed")<{ readonly cause: unknown }> {}
+
+const NonEmptyString = Schema.String.check(
+  Schema.makeFilter((value: string) => value.trim().length > 0, { message: "must be a non-empty string" }),
+);
+const Slug = NonEmptyString.check(
+  Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, { message: "must be a lowercase slug" }),
+);
+const PathString = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0, { message: "must be a path" }));
+
+/** One project of registry.json, as the file holds it. */
 const RegistryProjectInput = Schema.Struct({
-  id: Schema.mutableKey(Schema.String),
-  name: Schema.mutableKey(Schema.String),
-  kernelRoot: Schema.mutableKey(Schema.String),
-  dbPath: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
-  catalogRoots: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
-  readApiBaseUrl: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
-  viewerBaseUrl: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
-  extensionPackage: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
-  launchCommand: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
-  autoLaunch: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
-  writable: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
-})
-type RegistryProjectInput = typeof RegistryProjectInput.Type
+  id: Slug,
+  name: NonEmptyString,
+  kernelRoot: NonEmptyString,
+  dbPath: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  catalogRoots: Schema.optionalKey(Schema.Array(PathString)),
+  readApiBaseUrl: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  viewerBaseUrl: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  extensionPackage: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  launchCommand: Schema.optionalKey(Schema.NullOr(NonEmptyString)),
+  autoLaunch: Schema.optionalKey(Schema.Boolean),
+  writable: Schema.optionalKey(Schema.Boolean),
+});
 
-const RegistryFile = Schema.Struct({
-  registryVersion: Schema.mutableKey(Schema.Literal(1)),
-  projects: Schema.mutableKey(Schema.mutable(Schema.Array(RegistryProjectInput)))
-})
-type RegistryFile = typeof RegistryFile.Type
+/** registry.json. */
+const RegistryFile = Schema.fromJsonString(Schema.Struct({
+  registryVersion: Schema.Literal(1),
+  projects: Schema.Array(RegistryProjectInput),
+}));
 
+/** The kernel.json in a project's kernel root (manifest version 1 or 2). */
 const KernelManifest = Schema.Struct({
-  manifestVersion: Schema.mutableKey(Schema.optionalKey(Schema.Literals([1, 2]))),
-  kernelId: Schema.mutableKey(Schema.String),
-  displayName: Schema.mutableKey(Schema.String),
-  piSessionsDir: Schema.mutableKey(Schema.String),
-  kernelRoot: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  dbPath: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  catalogRoots: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
-  readApiBaseUrl: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  viewerBaseUrl: Schema.mutableKey(Schema.optionalKey(Schema.String))
-})
-type KernelManifest = typeof KernelManifest.Type
+  manifestVersion: Schema.optionalKey(Schema.Literals([1, 2])),
+  kernelId: NonEmptyString,
+  displayName: NonEmptyString,
+  piSessionsDir: NonEmptyString,
+  kernelRoot: Schema.optionalKey(Schema.String),
+  dbPath: Schema.optionalKey(Schema.String),
+  catalogRoots: Schema.optionalKey(Schema.Array(Schema.String)),
+  readApiBaseUrl: Schema.optionalKey(Schema.String),
+  viewerBaseUrl: Schema.optionalKey(Schema.String),
+});
+type KernelManifest = typeof KernelManifest.Type;
+
+const decodeRegistry = Schema.decodeUnknownEffect(RegistryFile);
+const decodeManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(KernelManifest));
 
 export const ResolvedRegistryProject = Schema.Struct({
   id: Schema.mutableKey(Schema.String),
@@ -61,138 +80,60 @@ export const LoadedRegistry = Schema.Struct({
 })
 export type LoadedRegistry = typeof LoadedRegistry.Type
 
-function assertNonEmptyString(
-  value: unknown,
-  label: string,
-): asserts value is string {
-  if (typeof value !== "string" || value.trim().length === 0) {
-    throw new Error(`${label} must be a non-empty string`);
-  }
+/** One line for a decode failure: the path of the bad value, then what is wrong with it. */
+function describeIssue(error: Schema.SchemaError): string {
+  const [what = "", at] = error.message.split("\n  at ");
+  return at ? `${at}: ${what}` : what;
 }
 
 function resolveFrom(baseDirectory: string, value: string): string {
   return isAbsolute(value) ? resolve(value) : resolve(baseDirectory, value);
 }
 
-// TODO(port:A-FN): readManifest: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-async function readManifest(kernelRoot: string): Promise<KernelManifest | null> {
+const readText = (path: string) =>
+  Effect.tryPromise({ try: () => readFile(path, "utf8"), catch: (cause) => new FileReadFailed({ cause }) });
+
+const isMissingFile = (cause: unknown): boolean =>
+  typeof cause === "object" && cause !== null && (cause as { code?: unknown }).code === "ENOENT";
+
+/** The project's kernel.json, or null when it has none. */
+const readManifest = Effect.fn("readManifest")(function* (kernelRoot: string) {
   const manifestPath = join(kernelRoot, "kernel.json");
-  let raw: string;
-  try {
-    raw = await readFile(manifestPath, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw new Error(
-      `Unable to read kernel manifest at ${manifestPath}: ${String(error)}`,
-    );
-  }
+  const raw = yield* readText(manifestPath).pipe(
+    Effect.map((text): string | null => text),
+    Effect.catchTag("FileReadFailed", ({ cause }) =>
+      isMissingFile(cause)
+        ? Effect.succeed(null)
+        : Effect.fail(new RegistryError({ message: `Unable to read kernel manifest at ${manifestPath}: ${String(cause)}` })),
+    ),
+  );
+  if (raw === null) return null;
+  return yield* decodeManifest(raw).pipe(
+    Effect.mapError((error) => new RegistryError({ message: `Kernel manifest at ${manifestPath} is not valid: ${describeIssue(error)}` })),
+  );
+});
 
-  let manifest: Partial<KernelManifest>;
-  try {
-    manifest = JSON.parse(raw) as Partial<KernelManifest>;
-  } catch (error) {
-    throw new Error(
-      `Kernel manifest at ${manifestPath} is not valid JSON: ${String(error)}`,
-    );
-  }
-
-  for (const field of ["kernelId", "displayName", "piSessionsDir"] as const) {
-    assertNonEmptyString(manifest[field], `Kernel manifest "${field}"`);
-  }
-
-  if (
-    manifest.manifestVersion !== undefined
-    && manifest.manifestVersion !== 1
-    && manifest.manifestVersion !== 2
-  ) {
-    throw new Error(
-      `Kernel manifest at ${manifestPath} has unsupported manifestVersion ${manifest.manifestVersion}`,
-    );
-  }
-
-  return manifest as KernelManifest;
-}
-
-function validateProject(
-  input: RegistryProjectInput,
-  index: number,
-): RegistryProjectInput {
-  assertNonEmptyString(input.id, `projects[${index}].id`);
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.id)) {
-    throw new Error(
-      `projects[${index}].id must be a lowercase slug (received "${input.id}")`,
-    );
-  }
-  assertNonEmptyString(input.name, `projects[${index}].name`);
-  assertNonEmptyString(input.kernelRoot, `projects[${index}].kernelRoot`);
-  if (
-    input.catalogRoots !== undefined
-    && !input.catalogRoots.every(
-      (root) => typeof root === "string" && root.length > 0,
-    )
-  ) {
-    throw new Error(`projects[${index}].catalogRoots must contain paths`);
-  }
-  if (
-    input.launchCommand !== undefined
-    && input.launchCommand !== null
-    && (typeof input.launchCommand !== "string"
-      || input.launchCommand.trim().length === 0)
-  ) {
-    throw new Error(
-      `projects[${index}].launchCommand must be a non-empty string or null`,
-    );
-  }
-  if (
-    input.autoLaunch !== undefined
-    && typeof input.autoLaunch !== "boolean"
-  ) {
-    throw new Error(`projects[${index}].autoLaunch must be a boolean`);
-  }
-  if (input.writable !== undefined && typeof input.writable !== "boolean") {
-    throw new Error(`projects[${index}].writable must be a boolean`);
-  }
-  return input;
-}
-
-// TODO(port:A-FN): loadRegistry: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-export async function loadRegistry(
-  registryPath = resolve(process.cwd(), "registry.json"),
-): Promise<LoadedRegistry> {
+/** Reads and resolves registry.json. Registry values win; a v2 kernel manifest fills the fields the registry leaves out. */
+export const loadRegistryEffect = Effect.fn("loadRegistry")(function* (registryPath: string) {
   const absolutePath = resolve(registryPath);
   const directory = dirname(absolutePath);
-  let parsed: Partial<RegistryFile>;
-
-  try {
-    parsed = JSON.parse(await readFile(absolutePath, "utf8")) as Partial<RegistryFile>;
-  } catch (error) {
-    throw new Error(`Unable to load registry at ${absolutePath}: ${String(error)}`);
-  }
-
-  if (parsed.registryVersion !== 1) {
-    throw new Error(
-      `Registry at ${absolutePath} has unsupported registryVersion ${String(parsed.registryVersion)}`,
-    );
-  }
-  if (!Array.isArray(parsed.projects)) {
-    throw new Error(`Registry at ${absolutePath} must contain a projects array`);
-  }
+  const text = yield* readText(absolutePath).pipe(
+    Effect.mapError(({ cause }) => new RegistryError({ message: `Unable to load registry at ${absolutePath}: ${String(cause)}` })),
+  );
+  const parsed = yield* decodeRegistry(text).pipe(
+    Effect.mapError((error) => new RegistryError({ message: `Registry at ${absolutePath} is not valid: ${describeIssue(error)}` })),
+  );
 
   const seen = new Set<string>();
   const projects: ResolvedRegistryProject[] = [];
-  for (const [index, rawProject] of parsed.projects.entries()) {
-    const input = validateProject(rawProject, index);
+  for (const input of parsed.projects) {
     if (seen.has(input.id)) {
-      throw new Error(`Registry project id "${input.id}" is duplicated`);
+      return yield* new RegistryError({ message: `Registry project id "${input.id}" is duplicated` });
     }
     seen.add(input.id);
 
     const kernelRoot = resolveFrom(directory, input.kernelRoot);
-    const manifest = await readManifest(kernelRoot);
-    // Keep rejecting malformed manifest paths even though the registry sets the root.
-    if (manifest?.kernelRoot) resolveFrom(directory, manifest.kernelRoot);
-    // Registry values are authoritative. The v2 manifest only fills fields
-    // omitted from the machine-local registry.
+    const manifest = yield* readManifest(kernelRoot);
     const dbPath = input.dbPath
       ? resolveFrom(directory, input.dbPath)
       : manifest?.dbPath
@@ -220,10 +161,18 @@ export async function loadRegistry(
     });
   }
 
-  return {
+  const registry: LoadedRegistry = {
     path: absolutePath,
     directory,
     registryVersion: 1,
     projects,
   };
+  return registry;
+});
+
+/** The Promise facade of `loadRegistryEffect`. It rejects with a RegistryError. */
+export function loadRegistry(
+  registryPath = resolve(process.cwd(), "registry.json"),
+): Promise<LoadedRegistry> {
+  return runPromise(loadRegistryEffect(registryPath));
 }

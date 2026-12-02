@@ -18,7 +18,7 @@ function start(env: Record<string, string>) {
   directories.push(directory);
   const child = Bun.spawn([process.execPath, ENTRY], {
     cwd: directory,
-    env: { PATH: process.env.PATH ?? "", HOME: directory, OBSERVATORY_API_PORT: "0", ...env },
+    env: { PATH: Bun.env.PATH ?? "", HOME: directory, OBSERVATORY_API_PORT: "0", ...env },
     stdout: "pipe",
     stderr: "pipe",
   });

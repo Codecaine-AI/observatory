@@ -3,6 +3,7 @@
   // The React UI and its tests. It stays on React until its UI batch (4.3).
   "include": [
     "src/ui",
+    "test/**/*.tsx",
     "test/actions-api.test.ts",
     "test/router.test.ts",
     "test/runs-page.test.ts",

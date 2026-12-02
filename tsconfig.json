@@ -22,7 +22,7 @@
     }
   },
   // The Effect half, and the gate's project. tsconfig.ui.json checks the React UI (UI batch 4.3).
-  "include": ["src/server", "src/lib", "src/api-port.ts", "src/wire.ts", "scripts", "test"],
+  "include": ["src/server", "src/api-port.ts", "src/run-main.ts", "src/wire.ts", "scripts", "test/**/*.ts"],
   "exclude": [
     "node_modules",
     "dist",

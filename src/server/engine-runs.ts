@@ -32,7 +32,9 @@ import {
   OBSERVATORY_MODE,
   type ObservatoryMode,
 } from "../wire";
-import { Schema } from "effect"
+import { Config, ConfigProvider, Data, Effect, Option, Redacted } from "effect";
+
+import { runSync } from "./run";
 
 export {
   ARCHON_HOME_KERNEL_PREFIX,
@@ -92,7 +94,7 @@ export {
 const DEFAULT_TRACES_SQL_URL = "https://traces-sql.lascari.dev/";
 const DEFAULT_TRACES_SQL_USER = "traces_ro";
 
-// TODO(port:S-STRUCT) EngineRunSettings stays a TypeScript type: it uses the imported type GatewayAdapterOptions.
+// EngineRunSettings stays a TypeScript type: GatewayAdapterOptions is the read service's type.
 export interface EngineRunSettings {
   /** The Archon home: `archon.db` and `.agent-kernel/trace.db`. */
   archonHome: string;
@@ -106,29 +108,48 @@ export interface EngineRunSettings {
 
 const MIB = 1024 * 1024;
 
+/** An environment variable holds a value Observatory cannot use. */
+export class InvalidSetting extends Data.TaggedError("InvalidSetting")<{ readonly message: string }> {}
+
+/** Server mode was asked for without a trace ClickHouse to read its runs from. */
+export class ServerModeNeedsGateway extends Data.TaggedError("ServerModeNeedsGateway")<{ readonly message: string }> {}
+
+export const serverModeNeedsGateway = () =>
+  new ServerModeNeedsGateway({ message: "Server mode needs TRACES_SQL_PASSWORD: its runs come from ClickHouse." });
+
+/** A variable as trimmed text; unset or empty is "". */
+const setting = (name: string) =>
+  Config.String(name).pipe(Config.withDefault(""), Config.map((value) => value.trim()));
+
+type Env = Record<string, string | undefined>;
+
+/** Runs a config read against `env`, or against the process environment when `env` is left out. */
+function readFrom<A, E>(read: Effect.Effect<A, E>, env: Env | undefined): A {
+  return runSync(
+    env === undefined ? read : Effect.provideService(read, ConfigProvider.ConfigProvider, ConfigProvider.fromEnvRecord(env)),
+  );
+}
+
 /** OBSERVATORY_BLOCK_CACHE_MB: the budget in MiB, a whole number from 0 to 65536. Unset means the default. */
-export function blockCacheBytesFromEnv(env: Env = Bun.env): number {
-  const value = env.OBSERVATORY_BLOCK_CACHE_MB?.trim() ?? "";
+export const blockCacheBytesConfig = Effect.gen(function* () {
+  const value = yield* setting("OBSERVATORY_BLOCK_CACHE_MB");
   if (value === "") return DEFAULT_BLOCK_CACHE_BYTES;
   if (!/^\d{1,5}$/.test(value) || Number(value) > 65_536) {
-    throw new Error(`OBSERVATORY_BLOCK_CACHE_MB must be a whole number from 0 to 65536, not ${JSON.stringify(value)}`);
+    return yield* new InvalidSetting({ message: `OBSERVATORY_BLOCK_CACHE_MB must be a whole number from 0 to 65536, not ${JSON.stringify(value)}` });
   }
   return Number(value) * MIB;
-}
+});
 
-const Env = Schema.Record(Schema.String, Schema.mutableKey(Schema.UndefinedOr(Schema.String)))
-type Env = typeof Env.Type
-
-/** OBSERVATORY_MODE: `server`, or `local` when unset. Any other value throws. */
-export function observatoryModeFromEnv(env: Env = Bun.env): ObservatoryMode {
-  const value = env.OBSERVATORY_MODE?.trim() ?? "";
+/** OBSERVATORY_MODE: `server`, or `local` when unset. Any other value is an InvalidSetting. */
+export const observatoryModeConfig = Effect.gen(function* () {
+  const value = yield* setting("OBSERVATORY_MODE");
   if (value === "" || value === OBSERVATORY_MODE.local) return OBSERVATORY_MODE.local;
   if (value === OBSERVATORY_MODE.server) return OBSERVATORY_MODE.server;
-  throw new Error(`OBSERVATORY_MODE must be local or server, not ${JSON.stringify(value)}`);
-}
+  return yield* new InvalidSetting({ message: `OBSERVATORY_MODE must be local or server, not ${JSON.stringify(value)}` });
+});
 
 /**
- * Reads the settings from the environment:
+ * The settings from the environment:
  *   OBSERVATORY_ARCHON_HOME  the Archon home (default ~/.archon)
  *   TRACES_SQL_PASSWORD      the read-only ClickHouse password; unset means no calls
  *   TRACES_SQL_URL           default https://traces-sql.lascari.dev/
@@ -139,26 +160,46 @@ export function observatoryModeFromEnv(env: Env = Bun.env): ObservatoryMode {
  *                            the IANA time zone of the Archon schedules, such as America/Chicago;
  *                            default the zone of this process
  */
-export function engineRunSettingsFromEnv(env: Env = Bun.env): EngineRunSettings {
-  const home = env.OBSERVATORY_ARCHON_HOME?.trim();
-  const password = env.TRACES_SQL_PASSWORD ?? "";
-  const hostTimeZone = env.OBSERVATORY_HOST_TIME_ZONE?.trim() ?? "";
+export const engineRunSettingsConfig = Effect.gen(function* () {
+  const home = yield* setting("OBSERVATORY_ARCHON_HOME");
+  const password = yield* Config.Redacted("TRACES_SQL_PASSWORD").pipe(Config.option);
+  const hostTimeZone = yield* setting("OBSERVATORY_HOST_TIME_ZONE");
   if (hostTimeZone !== "" && !isTimeZone(hostTimeZone)) {
-    throw new Error(`OBSERVATORY_HOST_TIME_ZONE must be an IANA time zone such as America/Chicago, not ${JSON.stringify(hostTimeZone)}`);
+    return yield* new InvalidSetting({ message: `OBSERVATORY_HOST_TIME_ZONE must be an IANA time zone such as America/Chicago, not ${JSON.stringify(hostTimeZone)}` });
   }
-  return {
+  const blockCacheBytes = yield* blockCacheBytesConfig;
+  const url = yield* setting("TRACES_SQL_URL");
+  const user = yield* setting("TRACES_SQL_USER");
+  const passwordText = Option.match(password, { onNone: () => "", onSome: Redacted.value });
+  const settings: EngineRunSettings = {
     ...(hostTimeZone ? { hostTimeZone } : {}),
     archonHome: home ? resolve(home) : join(homedir(), ".archon"),
-    blockCacheBytes: blockCacheBytesFromEnv(env),
+    blockCacheBytes,
     gateway:
-      password === ""
+      passwordText === ""
         ? null
         : {
-            url: env.TRACES_SQL_URL?.trim() || DEFAULT_TRACES_SQL_URL,
-            user: env.TRACES_SQL_USER?.trim() || DEFAULT_TRACES_SQL_USER,
-            password,
+            url: url || DEFAULT_TRACES_SQL_URL,
+            user: user || DEFAULT_TRACES_SQL_USER,
+            password: passwordText,
           },
   };
+  return settings;
+});
+
+/** The sync facade of `blockCacheBytesConfig`. It throws an InvalidSetting. */
+export function blockCacheBytesFromEnv(env?: Env): number {
+  return readFrom(blockCacheBytesConfig, env);
+}
+
+/** The sync facade of `observatoryModeConfig`. It throws an InvalidSetting. */
+export function observatoryModeFromEnv(env?: Env): ObservatoryMode {
+  return readFrom(observatoryModeConfig, env);
+}
+
+/** The sync facade of `engineRunSettingsConfig`. It throws an InvalidSetting. */
+export function engineRunSettingsFromEnv(env?: Env): EngineRunSettings {
+  return readFrom(engineRunSettingsConfig, env);
 }
 
 /** The kernel trace.db of the Archon home, opened read-only on first use. */
@@ -208,7 +249,7 @@ export function createEngineRunPlugins(
   let reader;
   let sessions = null;
   if (mode === OBSERVATORY_MODE.server) {
-    if (!gateway) throw new Error("Server mode needs TRACES_SQL_PASSWORD: its runs come from ClickHouse");
+    if (!gateway) return runSync(Effect.fail(serverModeNeedsGateway()));
     reader = createClickHouseReader(gateway, { kernelDbPath: kernelDatabase.dbPath });
     const workflowCatalog = createArchonWorkflowCatalog(settings.archonHome, {
       clickhouse: gateway,

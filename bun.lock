@@ -15,6 +15,7 @@
         "@codecaine-ai/agent-kernel-viewer-ui": "link:@codecaine-ai/agent-kernel-viewer-ui",
         "@codecaine-ai/design-system": "link:@codecaine-ai/design-system",
         "@codecaine-ai/prompt-kit": "link:@codecaine-ai/prompt-kit",
+        "@effect/platform-bun": "4.1.6",
         "effect": "4.1.6",
         "elysia": "^1.2.0",
         "react": "19.2.3",
@@ -95,6 +96,10 @@
     "@codecaine-ai/design-system": ["@codecaine-ai/design-system@link:@codecaine-ai/design-system", {}],
 
     "@codecaine-ai/prompt-kit": ["@codecaine-ai/prompt-kit@link:@codecaine-ai/prompt-kit", {}],
+
+    "@effect/platform-bun": ["@effect/platform-bun@4.1.6", "", { "dependencies": { "@effect/platform-node-shared": "4.1.6" }, "peerDependencies": { "effect": "^4.1.6" } }, "sha512-5CINIx/JuIO/VTXbfFtKV+eCzEwXGPcUJD1nnuTQDxx7oYHPcc+g3gJylBt1oKxXrAqhwR3Gxq4oTs4n21OCRQ=="],
+
+    "@effect/platform-node-shared": ["@effect/platform-node-shared@4.1.6", "", { "dependencies": { "@types/ws": "^8.18.2", "ws": "^8.23.0" }, "peerDependencies": { "effect": "^4.1.6" } }, "sha512-RWKHX5TEZet2KC/NlBu5prBkZT30m6h8YTSWfJM0wIw0BNMkfEzCuH6N5HOw8mUudclWp5z1XTzsZ7xg0h+6Qw=="],
 
     "@esbuild/aix-ppc64": ["@esbuild/aix-ppc64@0.28.1", "", { "os": "aix", "cpu": "ppc64" }, "sha512-Svl7tq8k/08+p6CXPpRjQ1fKX+1odH/BQbb48fV6fj3CWHhsoIOoY87w1oHXm0qEpkIK3ZfVgp0hed3XBXzXMQ=="],
 

@@ -312,15 +312,15 @@ function overrideEnvironment(
   overrides: Record<string, string>,
 ): () => void {
   const previous = new Map(
-    Object.keys(overrides).map((name) => [name, process.env[name]]),
+    Object.keys(overrides).map((name) => [name, Bun.env[name]]),
   );
   for (const [name, value] of Object.entries(overrides)) {
-    process.env[name] = value;
+    Bun.env[name] = value;
   }
   return () => {
     for (const [name, value] of previous) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
+      if (value === undefined) delete Bun.env[name];
+      else Bun.env[name] = value;
     }
   };
 }

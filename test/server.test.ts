@@ -75,7 +75,7 @@ function buildApp(
 }
 
 afterEach(async () => {
-  delete process.env.CODECAINE_ACTION_LOG;
+  delete Bun.env.CODECAINE_ACTION_LOG;
   await Promise.all(openApps.splice(0).map((app) => app.close()));
   for (const directory of temporaryDirectories.splice(0)) {
     rmSync(directory, { recursive: true, force: true });
@@ -380,7 +380,7 @@ describe("prompt-edit session passthrough", () => {
 describe("action log ingest", () => {
   test("returns the records of one thread from the shared action log", async () => {
     const logPath = join(makeTemporaryDirectory(), "action-log.sqlite");
-    process.env.CODECAINE_ACTION_LOG = logPath;
+    Bun.env.CODECAINE_ACTION_LOG = logPath;
     const writer = openActionLog({ path: logPath });
     for (const threadId of ["thread-a", "thread-b"]) {
       writer.record({
