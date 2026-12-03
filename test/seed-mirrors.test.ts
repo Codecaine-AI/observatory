@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -26,14 +26,16 @@ function run() {
 }
 
 // A member that installs @effect/ui from .mirror, with a manifest of the given cache contents.
-function member(withManifest: boolean) {
+function member(withManifest: boolean, folder = ".") {
+  const unit = join(repo, folder);
+  mkdirSync(unit, { recursive: true });
   writeFileSync(join(repo, ".gitignore"), "node_modules/\n.mirror/\n");
   writeFileSync(
-    join(repo, "package.json"),
+    join(unit, "package.json"),
     JSON.stringify({ name: "fixture-member", dependencies: { "@effect/ui": `file:.mirror/${NAMES[0]}` } }),
   );
   if (withManifest) {
-    writeFileSync(join(repo, "mirror.sha256"), NAMES.map((n) => `${sha256(`tarball ${n}`)}  .mirror/${n}\n`).join(""));
+    writeFileSync(join(unit, "mirror.sha256"), NAMES.map((n) => `${sha256(`tarball ${n}`)}  .mirror/${n}\n`).join(""));
   }
   git("add", "-A");
   git("-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-qm", "fixture");
@@ -88,6 +90,203 @@ describe("seed-mirrors.sh", () => {
     const r = run();
     expect(r.code).not.toBe(0);
     expect(r.stderr).toContain("has no mirror.sha256");
+  });
+
+  test.each(["tracked", "untracked", "absent"])("a nested package with a %s manifest", (manifest) => {
+    const folder = "sub";
+    member(manifest !== "absent", folder);
+    if (manifest === "untracked") {
+      expect(git("rm", "--cached", `${folder}/mirror.sha256`).exitCode).toBe(0);
+    }
+
+    fillCache();
+    const r = run();
+    if (manifest === "tracked") {
+      expect(r.code).toBe(0);
+      // The folder is its own unit: its tarballs are seeded and checked like a repo root's.
+      for (const n of NAMES) expect(readFileSync(join(repo, folder, ".mirror", n), "utf8")).toBe(`tarball ${n}`);
+    } else {
+      expect(r.code).toBe(1);
+      expect(r.stderr).toContain(
+        `error: ${join(repo, folder, "package.json")} installs from .mirror, but ${repo} has no mirror.sha256 to check it`,
+      );
+    }
+  });
+
+  const commit = () => {
+    git("add", "-A");
+    git("-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-qm", "change");
+  };
+  const nestedError = (folder: string) =>
+    `error: ${join(repo, folder, "package.json")} installs from .mirror, but ${repo} has no mirror.sha256 to check it`;
+
+  test("a nested manifest that does not list the package's tarball fails", () => {
+    member(true, "sub");
+    writeFileSync(join(repo, "sub", "mirror.sha256"), `${sha256("other")}  .mirror/${NAMES[1]}\n`);
+    commit();
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
+  test("a tracked folder named mirror.sha256 is not a manifest", () => {
+    member(false, "sub");
+    mkdirSync(join(repo, "sub", "mirror.sha256"));
+    writeFileSync(join(repo, "sub", "mirror.sha256", "README"), "not a manifest\n");
+    commit();
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
+  test("a tracked manifest missing from disk fails", () => {
+    member(true, "sub");
+    rmSync(join(repo, "sub", "mirror.sha256"));
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
+  test("a tracked dangling symlink is not a manifest", () => {
+    member(false, "sub");
+    symlinkSync("missing-target", join(repo, "sub", "mirror.sha256"));
+    commit();
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
+  test("a nested unit whose tarball is missing from the cache fails", () => {
+    member(true, "sub");
+    fillCache();
+    rmSync(join(cache, "9a74c82", NAMES[0]!));
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("not in the cache");
+  });
+
+  test("a nested unit with a corrupt cache file fails the hash check", () => {
+    member(true, "sub");
+    fillCache();
+    writeFileSync(join(cache, "9a74c82", NAMES[0]!), "corrupt");
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(`a tarball in ${join(repo, "sub")} does not match its mirror.sha256`);
+  });
+
+  test("a nested manifest with only a comment line is not a manifest", () => {
+    member(true, "sub");
+    writeFileSync(join(repo, "sub", "mirror.sha256"), `# .mirror/${NAMES[0]}\n`);
+    commit();
+    fillCache();
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
+  test("a nested package that installs from ../.mirror is not a local unit", () => {
+    member(true, "sub");
+    writeFileSync(
+      join(repo, "sub", "package.json"),
+      JSON.stringify({ name: "fixture-member", dependencies: { "@effect/ui": `file:../.mirror/${NAMES[0]}` } }),
+    );
+    commit();
+    fillCache();
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
+  test("a nested manifest may name its tarballs as ./.mirror/<name>", () => {
+    member(true, "sub");
+    writeFileSync(join(repo, "sub", "mirror.sha256"), NAMES.map((n) => `${sha256(`tarball ${n}`)}  ./.mirror/${n}\n`).join(""));
+    commit();
+    fillCache();
+    expect(run().code).toBe(0);
+  });
+
+  // A nested unit with one dependency and one manifest line, written as given.
+  function nestedUnit(dep: string, manifest: string) {
+    mkdirSync(join(repo, "sub"), { recursive: true });
+    writeFileSync(join(repo, ".gitignore"), "node_modules/\n.mirror/\n");
+    writeFileSync(join(repo, "sub", "package.json"), JSON.stringify({ name: "fixture-member", dependencies: { "@effect/ui": dep } }));
+    writeFileSync(join(repo, "sub", "mirror.sha256"), manifest);
+    commit();
+  }
+  const plusName = "ui+-0.0.0-9a74c82.tgz";
+  const line = (name: string, prefix = ".mirror/") => `${sha256(`tarball ${name}`)}  ${prefix}${name}`;
+
+  test("a tarball name with + matches only its literal manifest line", () => {
+    fillCache();
+    writeFileSync(join(cache, "9a74c82", plusName), `tarball ${plusName}`);
+    nestedUnit(`file:.mirror/${plusName}`, `${line(plusName)}\n`);
+    expect(run().code).toBe(0);
+  });
+
+  test("a + name does not match a regex look-alike line", () => {
+    fillCache();
+    const lookAlike = "uii-0.0.0-9a74c82.tgz";
+    writeFileSync(join(cache, "9a74c82", lookAlike), `tarball ${lookAlike}`);
+    nestedUnit(`file:.mirror/${plusName}`, `${line(lookAlike)}\n`);
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
+  test("a dependency in a folder under .mirror is not a local tarball", () => {
+    fillCache();
+    nestedUnit(`file:.mirror/archive/.mirror/${NAMES[0]}`, `${line(NAMES[0]!)}\n`);
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
+  test("a nested manifest line outside its .mirror folder is rejected before any copy", () => {
+    fillCache();
+    nestedUnit(`file:.mirror/${NAMES[0]}`, `${line(NAMES[0]!)}\n${line(NAMES[1]!, "../shared/")}\n`);
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+    expect(Bun.file(join(repo, "shared", NAMES[1]!)).size).toBe(0);
+  });
+
+  test("a nested manifest without a final newline is rejected", () => {
+    fillCache();
+    nestedUnit(`file:.mirror/${NAMES[0]}`, line(NAMES[0]!));
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
+  test("a package path with a newline in a folder name is not a unit", () => {
+    fillCache();
+    const folder = "pkg\n";
+    mkdirSync(join(repo, folder), { recursive: true });
+    writeFileSync(join(repo, ".gitignore"), "node_modules/\n.mirror/\n");
+    writeFileSync(join(repo, folder, "package.json"), JSON.stringify({ name: "nl", dependencies: { "@effect/ui": `file:.mirror/${NAMES[0]}` } }));
+    writeFileSync(join(repo, folder, "mirror.sha256"), `${line(NAMES[0]!)}\n`);
+    // A decoy folder without the newline, whose manifest checks out, must not stand in for it.
+    mkdirSync(join(repo, "pkg"), { recursive: true });
+    writeFileSync(join(repo, "pkg", "mirror.sha256"), `${line(NAMES[0]!)}\n`);
+    commit();
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("installs from .mirror, but");
+  });
+
+  test("a single-quoted .mirror spec next to a listed one is not a unit", () => {
+    fillCache();
+    mkdirSync(join(repo, "sub"), { recursive: true });
+    writeFileSync(join(repo, ".gitignore"), "node_modules/\n.mirror/\n");
+    writeFileSync(
+      join(repo, "sub", "package.json"),
+      `{"name":"sq","dependencies":{"@effect/ui":"file:.mirror/${NAMES[0]}","other":'file:.mirror/other.tgz'}}`,
+    );
+    writeFileSync(join(repo, "sub", "mirror.sha256"), `${line(NAMES[0]!)}\n`);
+    commit();
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
   });
 
   test("a core root passes when only a nested member repo installs from .mirror", () => {
