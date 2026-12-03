@@ -205,6 +205,59 @@ describe("seed-mirrors.sh", () => {
     expect(run().code).toBe(0);
   });
 
+  // A nested unit with one dependency and one manifest line, written as given.
+  function nestedUnit(dep: string, manifest: string) {
+    mkdirSync(join(repo, "sub"), { recursive: true });
+    writeFileSync(join(repo, ".gitignore"), "node_modules/\n.mirror/\n");
+    writeFileSync(join(repo, "sub", "package.json"), JSON.stringify({ name: "fixture-member", dependencies: { "@effect/ui": dep } }));
+    writeFileSync(join(repo, "sub", "mirror.sha256"), manifest);
+    commit();
+  }
+  const plusName = "ui+-0.0.0-9a74c82.tgz";
+  const line = (name: string, prefix = ".mirror/") => `${sha256(`tarball ${name}`)}  ${prefix}${name}`;
+
+  test("a tarball name with + matches only its literal manifest line", () => {
+    fillCache();
+    writeFileSync(join(cache, "9a74c82", plusName), `tarball ${plusName}`);
+    nestedUnit(`file:.mirror/${plusName}`, `${line(plusName)}\n`);
+    expect(run().code).toBe(0);
+  });
+
+  test("a + name does not match a regex look-alike line", () => {
+    fillCache();
+    const lookAlike = "uii-0.0.0-9a74c82.tgz";
+    writeFileSync(join(cache, "9a74c82", lookAlike), `tarball ${lookAlike}`);
+    nestedUnit(`file:.mirror/${plusName}`, `${line(lookAlike)}\n`);
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
+  test("a dependency in a folder under .mirror is not a local tarball", () => {
+    fillCache();
+    nestedUnit(`file:.mirror/archive/.mirror/${NAMES[0]}`, `${line(NAMES[0]!)}\n`);
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
+  test("a nested manifest line outside its .mirror folder is rejected before any copy", () => {
+    fillCache();
+    nestedUnit(`file:.mirror/${NAMES[0]}`, `${line(NAMES[0]!)}\n${line(NAMES[1]!, "../shared/")}\n`);
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+    expect(Bun.file(join(repo, "shared", NAMES[1]!)).size).toBe(0);
+  });
+
+  test("a nested manifest without a final newline is rejected", () => {
+    fillCache();
+    nestedUnit(`file:.mirror/${NAMES[0]}`, line(NAMES[0]!));
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
   test("a core root passes when only a nested member repo installs from .mirror", () => {
     // The deploy slot: the core root is a repo, and each member is a nested repo inside it.
     writeFileSync(join(repo, ".gitignore"), "member-a/\n");

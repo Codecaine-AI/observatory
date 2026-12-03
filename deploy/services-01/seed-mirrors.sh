@@ -59,20 +59,30 @@ seed() {
   fi
 }
 
-# local_unit <package.json> <mirror.sha256>: every file:.mirror dependency of the package is a local
-# ./.mirror tarball, and the manifest has a well-formed line for it.
+# local_unit <package.json> <mirror.sha256>: the folder is a self-contained unit. Every line of its
+# manifest is "<64 hex>  .mirror/<name>" (or ./.mirror/<name>) with a plain file name, the manifest
+# ends with a newline, and every file:.mirror dependency of the package is exactly .mirror/<name> or
+# ./.mirror/<name> with a manifest line for that name. Names compare as plain strings, never as
+# patterns.
 local_unit() {
   local dep name
+  [ -s "$2" ] && [ "$(tail -c 1 "$2" | od -An -c | tr -d ' ')" = '\n' ] || return 1
+  awk 'NF != 2 || $1 !~ /^[0-9a-f]+$/ || length($1) != 64 { bad = 1 }
+       { p = $2; sub(/^\.\//, "", p) }
+       p !~ /^\.mirror\// { bad = 1 }
+       { n = substr(p, 9); if (n == "" || index(n, "/") > 0 || n == "." || n == "..") bad = 1 }
+       END { exit bad }' "$2" || return 1
   while IFS= read -r dep; do
     [ -n "$dep" ] || continue
     case "$dep" in
-      '"file:.mirror/'*|'"file:./.mirror/'*) ;;
+      '"file:./.mirror/'*) name="${dep#\"file:./.mirror/}" ;;
+      '"file:.mirror/'*) name="${dep#\"file:.mirror/}" ;;
       *) return 1 ;;
     esac
-    name="${dep##*.mirror/}"
     name="${name%\"}"
-    case "$name" in */*|"") return 1 ;; esac
-    grep -qxE "[0-9a-f]{64}  (\./)?\.mirror/$(printf '%s' "$name" | sed 's/[.[\*^$]/\\&/g')" "$2" || return 1
+    case "$name" in ""|*/*|.|..) return 1 ;; esac
+    awk -v want="$name" '{ p = $2; sub(/^\.\//, "", p) } p == ".mirror/" want { found = 1 } END { exit !found }' "$2" \
+      || return 1
   done < <(grep -oE '"file:[^"]*\.mirror/[^"]*"' "$1")
 }
 
