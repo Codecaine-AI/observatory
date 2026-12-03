@@ -10,8 +10,11 @@
 # hue-control) can read.
 #
 # - A repo with no mirror.sha256 needs nothing, unless one of its own tracked package.json files
-#   installs from .mirror without a tracked mirror.sha256 in its own folder. Nested repos
-#   (the core root's members) are not its files: each member gets its own run.
+#   installs from .mirror. Then it fails, because nothing could check those tarballs, unless that
+#   package's own folder has a tracked mirror.sha256 (a regular file) that lists each of its
+#   file:.mirror/ tarballs. Such a folder is its own unit: it is seeded and checked below exactly
+#   like a repo root. Nested repos (the core root's members) are not its files: each member gets
+#   its own run.
 # - A tarball missing from the cache falls back to the repo's `bun run mirror` (gh release download,
 #   then shasum -c) only when gh is signed in. Otherwise it fails.
 # - After the copy, `shasum -a 256 -c mirror.sha256` must pass in the repo, so a corrupt cache file
@@ -20,39 +23,77 @@
 # gitignored .mirror folder.
 set -euo pipefail
 
+# seed <unit dir>: copies the unit's listed tarballs from the cache (or runs its bun run mirror), then
+# checks them all with shasum -c. The same steps for a repo root and for a nested unit.
+seed() {
+  local dir="$1"
+  local manifest="$1/mirror.sha256"
+  missing=""
+  while read -r hash path; do
+    [ -n "${hash:-}" ] || continue
+    name="$(basename "$path")"
+    version="${name%.tgz}"
+    version="${version##*-}"
+    src="$cache/$version/$name"
+    if [ -f "$src" ]; then
+      mkdir -p "$dir/$(dirname "$path")"
+      cp -f "$src" "$dir/$path"
+    else
+      missing="$missing $src"
+    fi
+  done <"$manifest"
+
+  if [ -n "$missing" ]; then
+    if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 && grep -q '"mirror"' "$dir/package.json" 2>/dev/null; then
+      echo "seed-mirrors: not in the cache:$missing. Running bun run mirror in $dir"
+      (cd "$dir" && bun run mirror)
+    else
+      echo "error: not in the cache:$missing, and gh is not signed in to download it" >&2
+      exit 1
+    fi
+  fi
+
+  if ! (cd "$dir" && shasum -a 256 -c mirror.sha256); then
+    echo "error: a tarball in $dir does not match its mirror.sha256" >&2
+    exit 1
+  fi
+}
+
+# local_unit <package.json> <mirror.sha256>: every file:.mirror dependency of the package is a local
+# ./.mirror tarball, and the manifest has a well-formed line for it.
+local_unit() {
+  local dep name
+  while IFS= read -r dep; do
+    [ -n "$dep" ] || continue
+    case "$dep" in
+      '"file:.mirror/'*|'"file:./.mirror/'*) ;;
+      *) return 1 ;;
+    esac
+    name="${dep##*.mirror/}"
+    name="${name%\"}"
+    case "$name" in */*|"") return 1 ;; esac
+    grep -qxE "[0-9a-f]{64}  (\./)?\.mirror/$(printf '%s' "$name" | sed 's/[.[\*^$]/\\&/g')" "$2" || return 1
+  done < <(grep -oE '"file:[^"]*\.mirror/[^"]*"' "$1")
+}
+
 dir="${1:?usage: seed-mirrors.sh <repo dir>}"
 cache="${EFFECT_UI_CACHE:-/Users/Shared/effect-ui}"
 manifest="$dir/mirror.sha256"
-
-# lists_all <package.json> <mirror.sha256>: every tarball the package takes from .mirror has a line in
-# the manifest.
-lists_all() {
-  local name
-  while IFS= read -r name; do
-    [ -n "$name" ] || continue
-    awk -v want=".mirror/$name" '$2 == want { found = 1 } END { exit !found }' "$2" || return 1
-  done < <(grep -oE '"file:[^"]*\.mirror/[^"]+"' "$1" | sed -E 's|.*\.mirror/([^"]+)"$|\1|')
-}
 
 if [ ! -f "$manifest" ]; then
   # Only this repo's own tracked package.json files count. The core root holds its members as nested
   # repos, and each member is checked on its own run.
   git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || { echo "error: $dir is not a git checkout" >&2; exit 1; }
   user=""
+  units=""
   while IFS= read -r -d '' file; do
     if grep -qsE '"file:[^"]*\.mirror/' "$dir/$file"; then
-      # A folder whose own mirror.sha256 is tracked (exactly that path), is a regular file on disk and
-      # lists every tarball the package takes from .mirror is its own unit, such as a template the deploy
-      # never installs.
       nested="$(dirname "$file")/mirror.sha256"
       nested="${nested#./}"
       if [ "$(git -C "$dir" ls-files -z -- ":(literal)$nested" | tr -d '\0')" = "$nested" ] \
-        && [ -f "$dir/$nested" ] && [ ! -L "$dir/$nested" ]; then
-        if lists_all "$dir/$file" "$dir/$nested"; then
-          continue
-        fi
-        echo "error: $dir/$file installs from .mirror, but $dir/$nested does not list every tarball it uses" >&2
-        exit 1
+        && [ -f "$dir/$nested" ] && [ ! -L "$dir/$nested" ] && local_unit "$dir/$file" "$dir/$nested"; then
+        units="$units$(dirname "$dir/$nested")"$'\n'
+        continue
       fi
       user="$dir/$file"
       break
@@ -62,35 +103,11 @@ if [ ! -f "$manifest" ]; then
     echo "error: $user installs from .mirror, but $dir has no mirror.sha256 to check it" >&2
     exit 1
   fi
+  while IFS= read -r unit; do
+    [ -n "$unit" ] && seed "$unit"
+  done < <(printf '%s' "$units" | sort -u)
   exit 0
 fi
 
-missing=""
-while read -r hash path; do
-  [ -n "${hash:-}" ] || continue
-  name="$(basename "$path")"
-  version="${name%.tgz}"
-  version="${version##*-}"
-  src="$cache/$version/$name"
-  if [ -f "$src" ]; then
-    mkdir -p "$dir/$(dirname "$path")"
-    cp -f "$src" "$dir/$path"
-  else
-    missing="$missing $src"
-  fi
-done <"$manifest"
+seed "$dir"
 
-if [ -n "$missing" ]; then
-  if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 && grep -q '"mirror"' "$dir/package.json" 2>/dev/null; then
-    echo "seed-mirrors: not in the cache:$missing. Running bun run mirror in $dir"
-    (cd "$dir" && bun run mirror)
-  else
-    echo "error: not in the cache:$missing, and gh is not signed in to download it" >&2
-    exit 1
-  fi
-fi
-
-if ! (cd "$dir" && shasum -a 256 -c mirror.sha256); then
-  echo "error: a tarball in $dir does not match its mirror.sha256" >&2
-  exit 1
-fi

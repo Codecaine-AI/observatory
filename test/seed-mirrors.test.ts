@@ -99,9 +99,12 @@ describe("seed-mirrors.sh", () => {
       expect(git("rm", "--cached", `${folder}/mirror.sha256`).exitCode).toBe(0);
     }
 
+    fillCache();
     const r = run();
     if (manifest === "tracked") {
       expect(r.code).toBe(0);
+      // The folder is its own unit: its tarballs are seeded and checked like a repo root's.
+      for (const n of NAMES) expect(readFileSync(join(repo, folder, ".mirror", n), "utf8")).toBe(`tarball ${n}`);
     } else {
       expect(r.code).toBe(1);
       expect(r.stderr).toContain(
@@ -123,7 +126,7 @@ describe("seed-mirrors.sh", () => {
     commit();
     const r = run();
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain(`${join(repo, "sub", "mirror.sha256")} does not list every tarball it uses`);
+    expect(r.stderr).toContain(nestedError("sub"));
   });
 
   test("a tracked folder named mirror.sha256 is not a manifest", () => {
@@ -151,6 +154,55 @@ describe("seed-mirrors.sh", () => {
     const r = run();
     expect(r.code).toBe(1);
     expect(r.stderr).toContain(nestedError("sub"));
+  });
+
+  test("a nested unit whose tarball is missing from the cache fails", () => {
+    member(true, "sub");
+    fillCache();
+    rmSync(join(cache, "9a74c82", NAMES[0]!));
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("not in the cache");
+  });
+
+  test("a nested unit with a corrupt cache file fails the hash check", () => {
+    member(true, "sub");
+    fillCache();
+    writeFileSync(join(cache, "9a74c82", NAMES[0]!), "corrupt");
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(`a tarball in ${join(repo, "sub")} does not match its mirror.sha256`);
+  });
+
+  test("a nested manifest with only a comment line is not a manifest", () => {
+    member(true, "sub");
+    writeFileSync(join(repo, "sub", "mirror.sha256"), `# .mirror/${NAMES[0]}\n`);
+    commit();
+    fillCache();
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
+  test("a nested package that installs from ../.mirror is not a local unit", () => {
+    member(true, "sub");
+    writeFileSync(
+      join(repo, "sub", "package.json"),
+      JSON.stringify({ name: "fixture-member", dependencies: { "@effect/ui": `file:../.mirror/${NAMES[0]}` } }),
+    );
+    commit();
+    fillCache();
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
+  test("a nested manifest may name its tarballs as ./.mirror/<name>", () => {
+    member(true, "sub");
+    writeFileSync(join(repo, "sub", "mirror.sha256"), NAMES.map((n) => `${sha256(`tarball ${n}`)}  ./.mirror/${n}\n`).join(""));
+    commit();
+    fillCache();
+    expect(run().code).toBe(0);
   });
 
   test("a core root passes when only a nested member repo installs from .mirror", () => {
