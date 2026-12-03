@@ -258,6 +258,37 @@ describe("seed-mirrors.sh", () => {
     expect(r.stderr).toContain(nestedError("sub"));
   });
 
+  test("a package path with a newline in a folder name is not a unit", () => {
+    fillCache();
+    const folder = "pkg\n";
+    mkdirSync(join(repo, folder), { recursive: true });
+    writeFileSync(join(repo, ".gitignore"), "node_modules/\n.mirror/\n");
+    writeFileSync(join(repo, folder, "package.json"), JSON.stringify({ name: "nl", dependencies: { "@effect/ui": `file:.mirror/${NAMES[0]}` } }));
+    writeFileSync(join(repo, folder, "mirror.sha256"), `${line(NAMES[0]!)}\n`);
+    // A decoy folder without the newline, whose manifest checks out, must not stand in for it.
+    mkdirSync(join(repo, "pkg"), { recursive: true });
+    writeFileSync(join(repo, "pkg", "mirror.sha256"), `${line(NAMES[0]!)}\n`);
+    commit();
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("installs from .mirror, but");
+  });
+
+  test("a single-quoted .mirror spec next to a listed one is not a unit", () => {
+    fillCache();
+    mkdirSync(join(repo, "sub"), { recursive: true });
+    writeFileSync(join(repo, ".gitignore"), "node_modules/\n.mirror/\n");
+    writeFileSync(
+      join(repo, "sub", "package.json"),
+      `{"name":"sq","dependencies":{"@effect/ui":"file:.mirror/${NAMES[0]}","other":'file:.mirror/other.tgz'}}`,
+    );
+    writeFileSync(join(repo, "sub", "mirror.sha256"), `${line(NAMES[0]!)}\n`);
+    commit();
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
   test("a core root passes when only a nested member repo installs from .mirror", () => {
     // The deploy slot: the core root is a repo, and each member is a nested repo inside it.
     writeFileSync(join(repo, ".gitignore"), "member-a/\n");

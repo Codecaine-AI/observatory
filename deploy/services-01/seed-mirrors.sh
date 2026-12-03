@@ -72,6 +72,7 @@ local_unit() {
        p !~ /^\.mirror\// { bad = 1 }
        { n = substr(p, 9); if (n == "" || index(n, "/") > 0 || n == "." || n == "..") bad = 1 }
        END { exit bad }' "$2" || return 1
+  [ "$(grep -oE "file:[^\"']*\\.mirror/" "$1" | wc -l)" -eq "$(grep -oE '"file:[^"]*\.mirror/[^"]*"' "$1" | wc -l)" ] || return 1
   while IFS= read -r dep; do
     [ -n "$dep" ] || continue
     case "$dep" in
@@ -97,6 +98,7 @@ if [ ! -f "$manifest" ]; then
   user=""
   units=""
   while IFS= read -r -d '' file; do
+    case "$file" in *$'\n'*) user="$dir/$file"; break ;; esac
     if grep -qsE '"file:[^"]*\.mirror/' "$dir/$file"; then
       nested="$(dirname "$file")/mirror.sha256"
       nested="${nested#./}"
