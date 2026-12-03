@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -108,6 +108,49 @@ describe("seed-mirrors.sh", () => {
         `error: ${join(repo, folder, "package.json")} installs from .mirror, but ${repo} has no mirror.sha256 to check it`,
       );
     }
+  });
+
+  const commit = () => {
+    git("add", "-A");
+    git("-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-qm", "change");
+  };
+  const nestedError = (folder: string) =>
+    `error: ${join(repo, folder, "package.json")} installs from .mirror, but ${repo} has no mirror.sha256 to check it`;
+
+  test("a nested manifest that does not list the package's tarball fails", () => {
+    member(true, "sub");
+    writeFileSync(join(repo, "sub", "mirror.sha256"), `${sha256("other")}  .mirror/${NAMES[1]}\n`);
+    commit();
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(`${join(repo, "sub", "mirror.sha256")} does not list every tarball it uses`);
+  });
+
+  test("a tracked folder named mirror.sha256 is not a manifest", () => {
+    member(false, "sub");
+    mkdirSync(join(repo, "sub", "mirror.sha256"));
+    writeFileSync(join(repo, "sub", "mirror.sha256", "README"), "not a manifest\n");
+    commit();
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
+  test("a tracked manifest missing from disk fails", () => {
+    member(true, "sub");
+    rmSync(join(repo, "sub", "mirror.sha256"));
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
+  });
+
+  test("a tracked dangling symlink is not a manifest", () => {
+    member(false, "sub");
+    symlinkSync("missing-target", join(repo, "sub", "mirror.sha256"));
+    commit();
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(nestedError("sub"));
   });
 
   test("a core root passes when only a nested member repo installs from .mirror", () => {

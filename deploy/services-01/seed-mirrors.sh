@@ -24,6 +24,16 @@ dir="${1:?usage: seed-mirrors.sh <repo dir>}"
 cache="${EFFECT_UI_CACHE:-/Users/Shared/effect-ui}"
 manifest="$dir/mirror.sha256"
 
+# lists_all <package.json> <mirror.sha256>: every tarball the package takes from .mirror has a line in
+# the manifest.
+lists_all() {
+  local name
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    awk -v want=".mirror/$name" '$2 == want { found = 1 } END { exit !found }' "$2" || return 1
+  done < <(grep -oE '"file:[^"]*\.mirror/[^"]+"' "$1" | sed -E 's|.*\.mirror/([^"]+)"$|\1|')
+}
+
 if [ ! -f "$manifest" ]; then
   # Only this repo's own tracked package.json files count. The core root holds its members as nested
   # repos, and each member is checked on its own run.
@@ -31,9 +41,18 @@ if [ ! -f "$manifest" ]; then
   user=""
   while IFS= read -r -d '' file; do
     if grep -qsE '"file:[^"]*\.mirror/' "$dir/$file"; then
-      folder="$(dirname "$file")"
-      if git -C "$dir" ls-files --error-unmatch -- ":(literal)$folder/mirror.sha256" >/dev/null 2>&1; then
-        continue
+      # A folder whose own mirror.sha256 is tracked (exactly that path), is a regular file on disk and
+      # lists every tarball the package takes from .mirror is its own unit, such as a template the deploy
+      # never installs.
+      nested="$(dirname "$file")/mirror.sha256"
+      nested="${nested#./}"
+      if [ "$(git -C "$dir" ls-files -z -- ":(literal)$nested" | tr -d '\0')" = "$nested" ] \
+        && [ -f "$dir/$nested" ] && [ ! -L "$dir/$nested" ]; then
+        if lists_all "$dir/$file" "$dir/$nested"; then
+          continue
+        fi
+        echo "error: $dir/$file installs from .mirror, but $dir/$nested does not list every tarball it uses" >&2
+        exit 1
       fi
       user="$dir/$file"
       break
