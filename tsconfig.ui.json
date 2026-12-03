@@ -7,16 +7,7 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "exactOptionalPropertyTypes": true,
     "noUncheckedIndexedAccess": true,
-    "noImplicitOverride": true,
-    // Linked sibling sources (prompt-kit's React surface helper) still hold TSX. Their React types come from
-    // the core root, as Observatory no longer installs React.
-    "jsx": "react-jsx",
-    "paths": {
-      "react": ["../node_modules/@types/react"],
-      "react/*": ["../node_modules/@types/react/*"],
-      "react-dom": ["../node_modules/@types/react-dom"],
-      "react-dom/*": ["../node_modules/@types/react-dom/*"]
-    }
+    "noImplicitOverride": true
   },
   "include": ["src/ui", "browser", "vitest.config.ts"],
   "exclude": ["node_modules", "dist", "coverage"]
