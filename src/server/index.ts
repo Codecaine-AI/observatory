@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { Config, Console, Effect } from "effect";
@@ -24,8 +25,13 @@ const program = Effect.gen(function* () {
     return yield* serverModeNeedsGateway();
   }
   // Server mode reads no registry, so a registry.json on the host launches nothing.
+  // A fresh clone has no machine-local registry.json yet: start with no projects instead of exiting.
+  const registryMissing = mode !== "server" && !(yield* Effect.sync(() => existsSync(registryPath)));
+  if (registryMissing) {
+    yield* Console.log(`No registry at ${registryPath}: starting with no projects (copy registry.example.json to add some)`);
+  }
   const registry: LoadedRegistry =
-    mode === "server"
+    mode === "server" || registryMissing
       ? { path: registryPath, directory: resolve("."), registryVersion: 1, projects: [] }
       : yield* loadRegistryEffect(registryPath);
 

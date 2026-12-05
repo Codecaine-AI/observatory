@@ -4,7 +4,12 @@ registry.json
 dist/
 coverage/
 .bun-cache/
-.bun-links/
+# .bun-links holds bun's global link dir (bunfig.toml). Only the @codecaine-ai links into Core are tracked,
+# so a fresh clone inside Core installs with no setup step.
+.bun-links/*
+!.bun-links/node_modules/
+.bun-links/node_modules/*
+!.bun-links/node_modules/@codecaine-ai/
 
 # Derived Codecaine docs state (rebuildable)
 docs/.index/

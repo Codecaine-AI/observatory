@@ -110,8 +110,9 @@ The password stays in the API process. No response and no client file holds it.
 
 Observatory is not a Core workspace member. Its `@codecaine-ai/*`
 dependencies are `link:` dependencies that resolve through `.bun-links`
-(`bunfig.toml` sets `globalDir = "./.bun-links"`). Before `bun install`,
-`.bun-links/node_modules/@codecaine-ai/` must hold a symlink for each one:
+(`bunfig.toml` sets `globalDir = "./.bun-links"`). The repo tracks a relative
+symlink for each one in `.bun-links/node_modules/@codecaine-ai/`, so a clone
+inside Core needs no link step:
 
 | Link | Target in Core |
 |---|---|
