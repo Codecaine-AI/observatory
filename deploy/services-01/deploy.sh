@@ -36,10 +36,7 @@ set -euo pipefail
 main() {
   export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
   export GIT_PAGER=cat GIT_TERMINAL_PROMPT=0
-  # trace-viewer is private. Its read-only deploy key answers on the github-trace-viewer SSH alias.
-  export GIT_CONFIG_COUNT=1
-  export GIT_CONFIG_KEY_0="url.git@github-trace-viewer:Codecaine-AI/trace-viewer.git.insteadOf"
-  export GIT_CONFIG_VALUE_0="https://github.com/Codecaine-AI/trace-viewer.git"
+  # trace-viewer is private. The services user's git gets a read token for it from the fleet token broker.
 
   if [ "$(id -un)" != services ]; then
     echo "error: run deploy.sh as the services user: sudo -u services -H $0" >&2

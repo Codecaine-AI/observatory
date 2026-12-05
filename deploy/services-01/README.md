@@ -56,7 +56,7 @@ The UI in server mode has a left sidebar with Work and Workflows:
 | `ai.codecaine.observatory.plist` | The API LaunchAgent. `deploy.sh` installs it |
 | `ai.codecaine.observatory.autodeploy.plist` | The poll LaunchAgent. You install it once by hand |
 
-trace-viewer is private. The services user reads it with a read-only deploy key, `/Users/services/.ssh/deploy_trace-viewer`, through the SSH alias `github-trace-viewer`. The scripts point git at that alias for the trace-viewer remote.
+trace-viewer is private. The services user reads it over HTTPS. Its git credential helper, `/usr/local/bin/git-credential-fleet`, gets a 1-hour read token from the fleet token broker over the services user's broker socket. The scripts set no git config of their own.
 
 ## Deploy Now
 
