@@ -15,9 +15,6 @@ set -euo pipefail
 main() {
   export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
   export GIT_TERMINAL_PROMPT=0
-  export GIT_CONFIG_COUNT=1
-  export GIT_CONFIG_KEY_0="url.git@github-trace-viewer:Codecaine-AI/trace-viewer.git.insteadOf"
-  export GIT_CONFIG_VALUE_0="https://github.com/Codecaine-AI/trace-viewer.git"
 
   local root state_dir lock deploy target deployed failed
   root="${OBSERVATORY_DEPLOY_ROOT:-/Users/services/deploy/codecaine-core}"
