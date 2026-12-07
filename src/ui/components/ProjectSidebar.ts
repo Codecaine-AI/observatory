@@ -21,6 +21,7 @@
  * ProjectLogsDisclosure is a component: it reads a project's logs the first
  * time it opens.
  */
+import { placeAttrs } from "@codecaine-ai/design-system/place";
 import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
@@ -237,6 +238,7 @@ export const ProjectSidebar = <M>(h: Html.H<M>, args: ProjectSidebarArgs<M>) =>
               args.projects.map((project) =>
                 h.li
                   .key(project.id)
+                  .attrs(placeAttrs("project", project.id))
                   .class(rowClass(project.id === args.selectedProjectId))
                   .children(ProjectRowParts(h, args, project)),
               ),

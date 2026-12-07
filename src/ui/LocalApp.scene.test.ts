@@ -1,6 +1,7 @@
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Locator } from "@effect/ui/testing";
 import { assert, describe, it } from "@effect/vitest";
+import { checkPlaceIds, type PlaceTestElement } from "@codecaine-ai/design-system/place";
 import { Effect } from "effect";
 
 import type { RegistryProject } from "./api";
@@ -54,6 +55,21 @@ describe("LocalApp", () => {
         .expect(Locator.text("Observatory API unavailable."))
         .toExist()
         .resolve(ReadProjects, LocalAppMessage.FailedReadProjects({ message: "Observatory API unavailable." }));
+    }),
+  );
+
+  it.effect("names each project row in the sidebar to a screen capture by its registry id", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(LocalAppNoDeps, { route: { page: "actions" }, theme: "dark" });
+      s.expectMount(WriteTabTitle({ title: "Action log · Observatory" })).resolve(ReadProjects, LocalAppMessage.SucceededReadProjects({ projects: [IDLE, project("prj_0042", "Crashed harness", { managed: { state: "failed", exitCode: 1 } })] }));
+      assert.deepStrictEqual(
+        s.all(Locator.tag("li")).map((row) => [row.attrs?.id, Locator.textOf(row).includes("Traces")]),
+        [
+          ["project:idle-kernel", true],
+          ["project:prj_0042", true],
+        ],
+      );
+      assert.deepStrictEqual(checkPlaceIds(s.root as PlaceTestElement), []);
     }),
   );
 
