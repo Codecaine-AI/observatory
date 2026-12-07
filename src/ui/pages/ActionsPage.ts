@@ -6,6 +6,7 @@
  * A component with no props. It reads the log on load, and again when the
  * filter changes or on Refresh. Only the latest read applies.
  */
+import { placeAttrs } from "@codecaine-ai/design-system/place";
 import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
@@ -176,6 +177,7 @@ export const ActionsPageNoDeps = ActionsPageDef.make({
                         model.records.map((record) =>
                           h.tr
                             .key(String(record.id))
+                            .attrs(placeAttrs("action", String(record.id)))
                             .class("border-b border-border/60 align-middle")
                             .children(
                               h.td

@@ -1,6 +1,7 @@
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Locator } from "@effect/ui/testing";
 import { assert, describe, it } from "@effect/vitest";
+import { checkPlaceIds, type PlaceTestElement } from "@codecaine-ai/design-system/place";
 import { Effect } from "effect";
 
 import type { ActionRecord } from "../api";
@@ -21,6 +22,18 @@ const argsOf = (s: { readonly current: { readonly pending: ReadonlyArray<{ reado
   s.current.pending.map((pending) => pending.command.args);
 
 describe("ActionsPage", () => {
+  it.effect("names each action row to a screen capture by its record id", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(ActionsPageNoDeps, {});
+      s.resolve(ReadActions, ActionsPageMessage.SucceededReadActions({ read: 1, path: "/fixture/log.sqlite", records: [record(42, "t2", "pages/b"), record(7, null, "pages/a")] }));
+      assert.deepStrictEqual(
+        s.all(Locator.tag("tr")).map((row) => row.attrs?.id),
+        [undefined, "action:42", "action:7"],
+      );
+      assert.deepStrictEqual(checkPlaceIds(s.root as PlaceTestElement), []);
+    }),
+  );
+
   it.effect("reads the log, filters by a typed thread and by a row's target, and clears", () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(ActionsPageNoDeps, {});
