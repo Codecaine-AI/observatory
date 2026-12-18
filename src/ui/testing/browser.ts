@@ -3,14 +3,12 @@
  * 4847-4849, and Chromium from the machine's Playwright cache. `withFixture`
  * opens one fixture, fails on any page error, and stops everything it started.
  */
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { expect } from "@effect/vitest";
 import { chromium, type Page } from "playwright";
 import { createServer, type ViteDevServer } from "vite";
 
 const BROWSER_DIR = join(import.meta.dirname, "..", "..", "..", "browser");
-const CHROMIUM = join(homedir(), ".cache/ms-playwright/chromium-1248/chrome-linux64/chrome");
 
 const devServer = async (): Promise<ViteDevServer> => {
   const start = async (port: number) => {
@@ -33,7 +31,7 @@ const devServer = async (): Promise<ViteDevServer> => {
  */
 export async function withFixture(fixture: string, run: (page: Page) => Promise<void>): Promise<void> {
   const server = await devServer();
-  const browser = await chromium.launch({ executablePath: CHROMIUM });
+  const browser = await chromium.launch({ executablePath: chromium.executablePath() });
   const errors: Array<string> = [];
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });

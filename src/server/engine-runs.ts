@@ -54,11 +54,12 @@ export { type ObservatoryMode } from "../wire";
  * In local mode the runs come from the home's archon.db. In server mode they
  * come from the trace ClickHouse, and the home gives only the kernel spans.
  *
- * Server mode also serves the 10 Session routes of the read service, read from
+ * Server mode also serves the Session routes of the read service, read from
  * the same ClickHouse with the same read-only user:
  *
  *   GET /api/sessions                  the Session list, last active first, with a search
  *   GET /api/sessions/:sessionId/tree  one Session as a tree
+ *   GET /api/sessions/:sessionId/work  recorded reviews across the Session's leads
  *   GET /api/node-calls?kind=&id=      100 calls of one node, with their summaries and child
  *                                      nodes: the first ones, or after, from or before a
  *                                      cursor, or around one call (&call=)

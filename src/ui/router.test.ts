@@ -107,19 +107,21 @@ describe("the page routes", () => {
     expect(parseRoute("/tokens", "?range=90d")).toEqual({ page: "tokens" });
   });
 
-  it("keep the selected node and call of a Session in the query, with ids that hold colons and slashes", () => {
+  it("restore a Session worker, call, Work list or review from the server URL", () => {
     const sessionId = "ses_01JZ8Q4V6X2M9R3T5W7Y1A3C5E";
     const call = "0f0e0d0c-0b0a-4908-8706-050403020100";
     const routes: Route[] = [
       { page: "session", sessionId, node: { kind: "thread", id: "11111111-aaaa-4aaa-8aaa-000000000001" } },
       { page: "session", sessionId, node: { kind: "conversation", id: "claude:22222222/agent-a8b7" }, call },
       { page: "session", sessionId, node: { kind: "thread", id: "thread:delegated-task:command%3Amcp%3A51" } },
+      { page: "session", sessionId, review: 0 },
+      { page: "session", sessionId, work: true },
     ];
     for (const route of routes) {
       const path = routePath(route);
       const [pathname, search] = path.split("?");
       expect(pathname).toBe(`/sessions/${sessionId}`);
-      expect(parseRoute(pathname!, `?${search}`)).toEqual(route);
+      expect(serverRoute(parseRoute(pathname!, `?${search}`))).toEqual(route);
     }
     expect(routePath(routes[1]!)).toBe(`/sessions/${sessionId}?node=conversation%3Aclaude%3A22222222%2Fagent-a8b7&call=${call}`);
   });
