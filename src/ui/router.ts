@@ -11,7 +11,8 @@ import { parseSessionQuery, parseTokensQuery, parseWorkQuery, parseWorkflowsQuer
  *   /work                   the Work tab: the Sessions; ?search=<text>&phase=<phase>&machine=<machine>
  *                           holds the search and the filters
  *   /sessions/:sessionId    one Session as a tree; ?node=<kind>:<id>&call=<callId>
- *                           holds the selected node and call
+ *                           holds the selected node and call. ?work=1 opens Session Work.
+ *                           ?review=<position> selects a recorded review.
  *   /orphans                the nodes with no parent edge whose subtree has calls
  *   /unlinked-calls         the calls that join no node, grouped by cause
  *   /workflows              the Workflows tab: All runs; ?workflow=<name> selects one workflow
@@ -41,8 +42,8 @@ export function parseRoute(pathname: string, search = ""): Route {
   if (/^\/unlinked-calls\/?$/.test(pathname)) return { page: "unlinked-calls" };
   const session = /^\/sessions\/([^/]+)\/?$/.exec(pathname);
   if (session?.[1]) {
-    const { node, call } = parseSessionQuery(search);
-    return { page: "session", sessionId: decodeSegment(session[1]), ...(node ? { node } : {}), ...(call ? { call } : {}) };
+    const { node, call, ...selection } = parseSessionQuery(search);
+    return { page: "session", sessionId: decodeSegment(session[1]), ...selection, ...(node ? { node } : {}), ...(call ? { call } : {}) };
   }
   const runs = /^\/runs(?:\/([^/]+)\/([^/]+))?\/?$/.exec(pathname);
   if (runs) {

@@ -108,6 +108,15 @@ function clickHouseAnswer(sql: string): string {
   if (sql.includes("FROM agents.run_links FINAL\nWHERE engine = 'archon'\nORDER BY")) {
     return jsonLines([{ run_id: "run-1", workflow_name: "review", status: "completed", started_at: "2026-11-17 10:00:00.000", completed_at: null }]);
   }
+  if (sql.includes("FROM agents.kb_reviews FINAL")) {
+    return jsonLines([{
+      session_id: SESSION_ID, position: 0, ref: "cp2", base_revision: 3, step_id: "s2", round: 1, verdict: "pass",
+      recorded_at: "2026-11-17 10:00:00.000", covers: [], reviewer_kind: "agent", reporter_thread_id: "lead", reviewer_thread_id: "worker",
+    }]);
+  }
+  if (sql.includes("FROM agents.trace_nodes FINAL") && sql.includes("FROM agents.kb_sessions FINAL")) {
+    return jsonLines([{ session_id: SESSION_ID, kind: "thread", id: "worker" }]);
+  }
   return "";
 }
 
@@ -229,6 +238,18 @@ describe("server mode", () => {
     expect(clickHouseUsers).toEqual([`Basic ${Buffer.from("reader:test-only").toString("base64")}`]);
   });
 
+  test("serves the original review and its worker from the Session Work URL", async () => {
+    const { observatory, clickHouseUrls } = serverApp();
+    const response = await call(observatory, "GET", `/api/sessions/${SESSION_ID}/work`);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      sessionId: SESSION_ID,
+      reviews: [{ position: 0, ref: "cp2", reviewer: { kind: "thread", id: "worker" }, reporterThreadId: "lead" }],
+    });
+    for (const url of clickHouseUrls) expect(url.searchParams.get("param_session_id")).toBe(SESSION_ID);
+  });
+
   test("passes the Session search to ClickHouse as a parameter", async () => {
     const { observatory, clickHouseUrls } = serverApp();
 
@@ -283,6 +304,7 @@ describe("server mode", () => {
   test.each([
     ["/api/workflows/..%2Fx/source"],
     ["/api/sessions/not-a-session/tree"],
+    ["/api/sessions/not-a-session/work"],
     ["/api/calls/not-a-uuid"],
     ["/api/node-calls?kind=thread"],
     ["/api/sessions?machine=a%20b"],
@@ -298,6 +320,7 @@ describe("server mode", () => {
   test.each([
     ["POST", "/api/sessions"],
     ["DELETE", `/api/sessions/${SESSION_ID}/tree`],
+    ["POST", `/api/sessions/${SESSION_ID}/work`],
     ["POST", "/api/calls/0b9d4c55-2f7e-4c1a-9a43-5f0d6c2e8a11"],
     ["POST", "/api/unlinked-calls"],
     ["PUT", "/api/engine-runs/archon/run-1/session"],
