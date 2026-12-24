@@ -11,6 +11,7 @@ import {
   type ObservatoryMode,
 } from "../wire";
 import { readActions } from "./actions";
+import { gzipJson } from "./compress";
 import { ProjectDatabaseManager } from "./database";
 import {
   ArchonKernelDatabase,
@@ -104,7 +105,11 @@ export function createObservatoryApp(
   // The UI picks its shell from `mode`: the sidebar shell in server mode, ProjectSidebar in local mode.
   // It reads /api/health, because the services-01 proxy sends only /api/* and /registry/* to the API.
   const health = () => ({ status: "ok", mode, projects: registry.projects.length });
-  let app = new Elysia().get("/health", health).get(OBSERVATORY_HEALTH_PATH, health);
+  // Server mode answers other machines through a proxy that compresses nothing, and a run tree is megabytes of JSON.
+  // Local mode answers on loopback only, so it stays plain. The hook covers the routes added after it.
+  const root = new Elysia();
+  if (server) root.mapResponse(gzipJson);
+  let app = root.get("/health", health).get(OBSERVATORY_HEALTH_PATH, health);
 
   const archonKernel = options.engineRuns
     ? new ArchonKernelDatabase(options.engineRuns.archonHome)

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 
 import {
   ARCHON_RUN_ROWS_SQL,
@@ -215,6 +216,25 @@ describe("server mode", () => {
     expect(attempt!.title).toBe("review");
     const callIds = attempt!.children!.map((span) => span.attributes?.find((a) => a.key === "call_id")?.value.stringValue);
     expect(callIds).toEqual([CALL_ID]);
+  });
+
+  test.each([
+    ["gzip, deflate, br, zstd", "gzip"],
+    ["br, gzip;q=0", null],
+    [null, null],
+  ])("answers the same run to a client that accepts %p, with content-encoding %p", async (accept, encoding) => {
+    const { observatory } = serverApp();
+    const path = "/api/engine-runs/archon/run-1";
+    const plain = await (await call(observatory, "GET", path)).json();
+
+    const response = await observatory.app.handle(
+      new Request(`http://observatory${path}`, { headers: accept === null ? {} : { "accept-encoding": accept } }),
+    );
+
+    expect(response.headers.get("content-encoding")).toBe(encoding);
+    expect(response.headers.get("content-type")).toStartWith("application/json");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    expect(JSON.parse(new TextDecoder().decode(encoding === "gzip" ? gunzipSync(bytes) : bytes))).toEqual(plain);
   });
 
   test.each([["/health"], ["/api/health"]])("reports its mode on %s", async (path) => {
