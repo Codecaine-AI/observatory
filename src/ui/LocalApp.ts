@@ -15,6 +15,8 @@ import { fetchRegistryProjects, launchRegistryProject, stopRegistryProject, type
 import {
   ProjectActionStateValue,
   ProjectSidebar,
+  isStartPending,
+  isStarting,
   projectLifecycle,
   projectLifecycleBadgeClass,
 } from "./components/ProjectSidebar";
@@ -93,8 +95,7 @@ export class RunProjectAction extends Command.Service<RunProjectAction>()("obser
 }
 
 const hasStartingProject = (model: LocalAppModel): boolean =>
-  model.projects.some((project) => project.managed.state === "starting") ||
-  Object.values(model.actions).some((action) => action.pending && action.kind === "start");
+  model.projects.some((project) => isStarting(project)) || Object.values(model.actions).some(isStartPending);
 
 const withoutAction = (actions: LocalAppModel["actions"], projectId: string): LocalAppModel["actions"] => {
   const { [projectId]: _dropped, ...rest } = actions;
@@ -198,7 +199,7 @@ export const LocalAppNoDeps = LocalAppDef.make({
 
     return h.div
       .class("flex h-screen min-w-0 bg-background text-foreground")
-      .onMount(WriteTabTitle({ title: pageTitle === null || pageTitle === APP_NAME ? APP_NAME : `${pageTitle} · ${APP_NAME}` }))
+      .onMount(WriteTabTitle({ title: pageTitle === APP_NAME ? APP_NAME : `${pageTitle} · ${APP_NAME}` }))
       .children(
         ProjectSidebar(h, {
           projects: model.projects,

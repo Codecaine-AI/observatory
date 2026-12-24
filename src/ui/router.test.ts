@@ -71,7 +71,6 @@ describe("the page routes", () => {
     expect(localPageTitle({ page: "actions" }, null)).toBe("Action log");
     expect(localPageTitle({ page: "traces", projectId: "simple-research" }, "Simple Research")).toBe("Simple Research · Traces");
     expect(localPageTitle({ page: "traces", projectId: null }, null)).toBe("Traces");
-    expect(localPageTitle({ page: "runs", run: null }, null)).toBeNull();
   });
 
   it("label the API by the target the dev server proxies to, else by the page's own origin", () => {

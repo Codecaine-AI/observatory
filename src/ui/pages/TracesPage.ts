@@ -171,9 +171,7 @@ export const TracesPageNoDeps = TracesPageDef.make({
       // The same poll waits for its read in flight; a new poll reads at once.
       if ($.model.listPending && $.model.listKey === listKey) return $.model;
       const listRead = $.model.listRead + 1;
-      const quiet: Partial<TracesPageModel> = $.model.loaded
-        ? {}
-        : { listStatus: "loading", sessions: [], selectedId: null, detailStatus: "idle", detail: null, detailError: null };
+      const quiet: Partial<TracesPageModel> = $.model.loaded ? {} : { listStatus: "loading" };
       return $.set({ ...$.model, ...quiet, listKey, listPending: true, listRead }).run(
         ReadTraceSessions.make({ projectId: $.props.project.id, listRead }),
       );
@@ -183,7 +181,7 @@ export const TracesPageNoDeps = TracesPageDef.make({
     FailedReadList: ($, { listRead, message }) =>
       listRead !== $.model.listRead
         ? $.model
-        : $.evolve({ listStatus: "error", listError: message, listPending: false, sessions: (sessions) => ($.model.loaded ? sessions : []) }),
+        : $.evolve({ listStatus: "error", listError: message, listPending: false }),
     SelectedRow: ($, { rowId }) =>
       rowId === $.model.selectedId
         ? $.model

@@ -32,7 +32,6 @@ export {
   ARCHON_HOME_KERNEL_PREFIX,
   ENGINE_RUNS_API_PREFIX,
   type ManagedProjectStatus,
-  type ObservatoryMode,
 } from "../wire";
 
 export type ActionRecord = StoredRecord;

@@ -8,8 +8,6 @@ import type {
 } from "./registry";
 import { foreign, type ForeignFailure, runBackground, runPromise, runSync } from "./run";
 
-export type { ManagedProjectState, ManagedProjectStatus } from "../wire";
-
 const ProjectLogs = Schema.Struct({
   projectId: Schema.mutableKey(Schema.String),
   lines: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))

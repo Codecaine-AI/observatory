@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import {
   LauncherError,
   ProjectLauncher,
-  type ManagedProjectState,
   type ProjectLauncherOptions,
 } from "../src/server/launcher";
 import { LivenessMonitor, type FetchLike } from "../src/server/liveness";
@@ -14,6 +13,7 @@ import type {
   LoadedRegistry,
   ResolvedRegistryProject,
 } from "../src/server/registry";
+import type { ManagedProjectState } from "../src/wire";
 
 const temporaryDirectories: string[] = [];
 const launchers: ProjectLauncher[] = [];
