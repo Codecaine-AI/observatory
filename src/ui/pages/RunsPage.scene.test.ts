@@ -112,6 +112,23 @@ describe("RunsPage", () => {
         .emitted(RunsPageEvents.RequestedRun({ run: null }));
     }),
   );
+
+  it.effect("reads a run again when it is reopened after Back cut its first read", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(RunsPage, { run: FIRST });
+      const open = RunsPageMessage.TickedRun({ runKey: "archon/first", run: FIRST });
+      s.subscription("run-archon/first", open)
+        .emitted(RunsPageEvents.NamedPage({ runKey: "archon/first", title: null }))
+        .childEmit(KernelTraceWorkspace, KernelTraceWorkspaceEvents.RequestedBack())
+        .emitted(RunsPageEvents.RequestedRun({ run: null }));
+      assert.deepStrictEqual(argsOf(s), []);
+      s.props({ run: null }).props({ run: FIRST }).subscription("run-archon/first", open);
+      assert.deepStrictEqual(argsOf(s), [["ReadRun", { runKey: "archon/first", run: FIRST }]]);
+      s.resolve(ReadRun, RunsPageMessage.SucceededReadRun({ runKey: "archon/first", run: summary("first", "First"), spans: [] }))
+        .emitted(RunsPageEvents.NamedPage({ runKey: "archon/first", title: "First" }));
+      assert.strictEqual(detailTitle(s), "First");
+    }),
+  );
 });
 
 describe("the run reads", () => {

@@ -78,9 +78,12 @@ export const proxyKernelRequest = Effect.fn("proxyKernelRequest")(function* (
     if (text === "NOT_FOUND") response = yield* requestUpstream(makeTarget("/api/agent/kernel"));
   }
 
+  const headers = filteredHeaders(response.headers);
+  // fetch has decoded the body, so its encoding header no longer describes it.
+  headers.delete("content-encoding");
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
-    headers: filteredHeaders(response.headers),
+    headers,
   });
 });

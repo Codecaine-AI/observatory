@@ -239,10 +239,10 @@ const RunsPageNoDeps = RunsPageDef.make({
     },
     SelectedRow: ($, { rowId: id }) => {
       const summary = $.model.runs.find((candidate) => rowId(candidate) === id);
-      return summary ? $.emit(RunsPageEvents.RequestedRun({ run: { engine: summary.engine, runId: summary.runId } })).run(Command.interrupt(ReadRun)) : $.model;
+      return summary ? $.evolve({ runPending: false }).emit(RunsPageEvents.RequestedRun({ run: { engine: summary.engine, runId: summary.runId } })).run(Command.interrupt(ReadRun)) : $.model;
     },
-    // Leaving a run gives up its read in flight.
-    RequestedBack: ($) => $.emit(RunsPageEvents.RequestedRun({ run: null })).run(Command.interrupt(ReadRun)),
+    // Leaving a run gives up its read in flight, which then never answers, so reopening the run must read again.
+    RequestedBack: ($) => $.evolve({ runPending: false }).emit(RunsPageEvents.RequestedRun({ run: null })).run(Command.interrupt(ReadRun)),
     RequestedSession: ($, { route }) => $.emit(RunsPageEvents.RequestedRoute({ route })),
   },
   subscriptions: ({ props }) => {
