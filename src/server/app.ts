@@ -105,7 +105,7 @@ export function createObservatoryApp(
   // The UI picks its shell from `mode`: the sidebar shell in server mode, ProjectSidebar in local mode.
   // It reads /api/health, because the services-01 proxy sends only /api/* and /registry/* to the API.
   const health = () => ({ status: "ok", mode, projects: registry.projects.length });
-  // Server mode answers other machines through a proxy that compresses nothing, and a run tree is megabytes of JSON.
+  // Server mode answers other machines through a proxy, and the Runs page reads a whole run tree again every 30 s.
   // Local mode answers on loopback only, so it stays plain. The hook covers the routes added after it.
   const root = new Elysia();
   if (server) root.mapResponse(gzipJson);
