@@ -195,6 +195,23 @@ describe("liveness and kernel passthrough", () => {
     ]);
   });
 
+  test("keeps every cookie that a harness answer sets", async () => {
+    const fetchMock: FetchLike = async (input) => {
+      if (String(input).endsWith("/health")) return Response.json({ status: "ok" });
+      const headers = new Headers();
+      headers.append("set-cookie", "a=1");
+      headers.append("set-cookie", "b=2");
+      return new Response("{}", { headers });
+    };
+    const { app } = buildApp(project(), fetchMock);
+
+    const response = await app.handle(
+      new Request("http://observatory/registry/kernels/fixture/kernel/sessions/session-1/transcript"),
+    );
+
+    expect(response.headers.getSetCookie()).toEqual(["a=1", "b=2"]);
+  });
+
   test("returns a compressed harness answer that a client can read", async () => {
     const harness = Bun.serve({
       hostname: "127.0.0.1",

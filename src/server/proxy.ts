@@ -21,7 +21,8 @@ function filteredHeaders(input: Headers): Headers {
   const output = new Headers();
   for (const [name, value] of input) {
     if (!HOP_BY_HOP_HEADERS.has(name.toLowerCase())) {
-      output.set(name, value);
+      // Set-Cookie comes once for each cookie: append keeps them all.
+      output.append(name, value);
     }
   }
   return output;

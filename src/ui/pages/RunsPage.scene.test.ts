@@ -113,6 +113,23 @@ describe("RunsPage", () => {
     }),
   );
 
+  it.effect("keeps the read of a loading run when its row is clicked again", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(RunsPage, { run: FIRST });
+      s.subscription("list", RunsPageMessage.TickedList())
+        .resolve(ReadRunList, RunsPageMessage.SucceededReadList({ runs: [summary("first", "First")] }))
+        .subscription("run-archon/first", RunsPageMessage.TickedRun({ runKey: "archon/first", run: FIRST }))
+        .emitted(RunsPageEvents.NamedPage({ runKey: "archon/first", title: null }))
+        .keepPending(ReadRun)
+        .childEmit(KernelTraceWorkspace, KernelTraceWorkspaceEvents.Selected({ rowId: "archon/first" }))
+        .emitted(RunsPageEvents.RequestedRun({ run: FIRST }));
+      assert.deepStrictEqual(argsOf(s), [["ReadRun", { runKey: "archon/first", run: FIRST }]]);
+      s.resolve(ReadRun, RunsPageMessage.SucceededReadRun({ runKey: "archon/first", run: summary("first", "First"), spans: [] }))
+        .emitted(RunsPageEvents.NamedPage({ runKey: "archon/first", title: "First" }));
+      assert.strictEqual(detailTitle(s), "First");
+    }),
+  );
+
   it.effect("reads a run again when it is reopened after Back cut its first read", () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(RunsPage, { run: FIRST });
