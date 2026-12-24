@@ -10,10 +10,6 @@
  * nothing: the list shows at rest until the reader picks a trace.
  *
  * The host keys the page by project, so a new project starts a new page.
- *
- * | Prop    | Type            | Was (React prop) |
- * |---------|-----------------|------------------|
- * | project | RegistryProject | project          |
  */
 import { buildTraceSpans, type KernelTraceSessionDetail, type KernelTraceSessionSummary } from "@codecaine-ai/agent-kernel-viewer-core";
 import { KernelTraceWorkspace, type TraceWorkspaceRow, type TraceWorkspaceUsageData } from "@codecaine-ai/agent-kernel-viewer-shell/effect";
@@ -105,7 +101,7 @@ function traceSubtitle(session: KernelTraceSessionSummary): string {
   return pieces.filter(Boolean).join(" · ");
 }
 
-// Derived data, built once per answer (React memoized them), so the workspace's props stay equal across renders.
+// Derived data, built once per answer, so the workspace's props stay equal across renders.
 const rowsBySessions = new WeakMap<ReadonlyArray<KernelTraceSessionSummary>, ReadonlyArray<TraceWorkspaceRow>>();
 const rowsOf = (sessions: ReadonlyArray<KernelTraceSessionSummary>) => {
   let rows = rowsBySessions.get(sessions);

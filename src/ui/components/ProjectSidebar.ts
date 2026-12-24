@@ -5,19 +5,6 @@
  *
  * A view function. Its args are plain data and the host's messages.
  *
- * | Arg               | Type                                  | Was (React prop)         |
- * |-------------------|---------------------------------------|--------------------------|
- * | projects          | RegistryProject[]                     | projects                 |
- * | error             | string \| null                         | error                    |
- * | selectedProjectId | string \| null                         | selectedProjectId        |
- * | actions           | Record<id, ProjectActionState>        | actions                  |
- * | theme             | Theme                                 | theme                    |
- * | refreshing        | boolean                               | refreshing               |
- * | onOpenTraces      | (projectId) => M                      | onOpenTraces             |
- * | onAction          | (projectId, "start" \| "stop") => M    | onStart, onStop          |
- * | onToggleTheme     | M                                     | onToggleTheme            |
- * | onRefresh         | M                                     | onRefresh                |
- *
  * ProjectLogsDisclosure is a component: it reads a project's logs the first
  * time it opens.
  */

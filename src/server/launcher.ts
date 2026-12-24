@@ -148,10 +148,6 @@ export class ProjectLauncher {
     return runSync(this.logsEffect(projectId));
   }
 
-  owns(projectId: string): boolean {
-    return this.#records.get(projectId)?.process != null;
-  }
-
   startEffect(projectId: string): Effect.Effect<ManagedProjectStatus, LauncherError> {
     const self = this;
     return Effect.gen(function* () {

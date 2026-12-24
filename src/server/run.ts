@@ -12,7 +12,6 @@
  *   still match.
  * - A `ForeignFailure` (a rejection or throw of code outside this package,
  *   such as fetch, Bun.spawn or bun:sqlite) rejects with the original error.
- * - A run whose signal aborts rejects with the reason of the signal.
  */
 import { Cause, Data, Effect, Exit, type Fiber, Scheduler } from "effect";
 
@@ -40,11 +39,10 @@ export const foreign = (source: string) => (cause: unknown) => new ForeignFailur
 /** The rejection the Promise API gives for a failure. */
 const rejectionOf = (error: unknown): unknown => (error instanceof ForeignFailure ? error.cause : error);
 
-/** Runs one effect to its end. An abort of `signal` interrupts it. */
-export function runPromise<A, E>(effect: Effect.Effect<A, E>, signal?: AbortSignal | null): Promise<A> {
-  return Effect.runPromiseExit(effect, signal ? { signal, scheduler } : { scheduler }).then((exit) => {
+/** Runs one effect to its end. */
+export function runPromise<A, E>(effect: Effect.Effect<A, E>): Promise<A> {
+  return Effect.runPromiseExit(effect, { scheduler }).then((exit) => {
     if (Exit.isSuccess(exit)) return exit.value;
-    if (signal?.aborted && Cause.hasInterruptsOnly(exit.cause)) return Promise.reject(signal.reason);
     return Promise.reject(rejectionOf(Cause.squash(exit.cause)));
   });
 }

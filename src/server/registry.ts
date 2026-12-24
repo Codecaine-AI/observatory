@@ -171,8 +171,6 @@ export const loadRegistryEffect = Effect.fn("loadRegistry")(function* (registryP
 });
 
 /** The Promise facade of `loadRegistryEffect`. It rejects with a RegistryError. */
-export function loadRegistry(
-  registryPath = resolve(process.cwd(), "registry.json"),
-): Promise<LoadedRegistry> {
+export function loadRegistry(registryPath: string): Promise<LoadedRegistry> {
   return runPromise(loadRegistryEffect(registryPath));
 }

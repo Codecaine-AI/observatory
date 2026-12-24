@@ -63,6 +63,9 @@ export const ActionRecordValue = Schema.declare(
   { identifier: "ActionRecord" },
 );
 
+/** The key of a run (`engine/runId`): the Runs page names its run by it, and each shell matches the name to its route. */
+export const runKeyOf = (run: { readonly engine: string; readonly runId: string }): string => `${run.engine}/${run.runId}`;
+
 /** The text of a failure, else the fallback. */
 export const errorMessage = (cause: unknown, fallback: string): string =>
   isRecord(cause) && typeof cause["message"] === "string" && cause["message"] !== "" ? cause["message"] : fallback;

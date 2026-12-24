@@ -7,7 +7,7 @@
 
 /*
  * The viewer contract (--background, --trace-*, --status-*, --editor-*, ...) comes from
- * @codecaine-ai/design-system/host-contract.css, loaded in main.tsx after the tokens. It follows
+ * @codecaine-ai/design-system/host-contract.css, loaded in main.ts after the tokens. It follows
  * data-theme, so light and dark both come from the design-system tokens.
  */
 @theme inline {

@@ -6,16 +6,6 @@
  * The registry is read on load, again every 15 s, and every second while a
  * project starts. Start and Stop write the project's managed state, then read
  * the registry again. The tab names the page.
- *
- * | Prop  | Type                         | Was (React prop)      |
- * |-------|------------------------------|-----------------------|
- * | route | the local route (router.ts)  | useRoute + localRoute |
- * | theme | Theme                        | theme                 |
- *
- * | Event                    | Was (React)       |
- * |--------------------------|-------------------|
- * | RequestedRoute { route } | navigate(route)   |
- * | ClickedTheme {}          | onToggleTheme()   |
  */
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
@@ -28,7 +18,7 @@ import {
   projectLifecycle,
   projectLifecycleBadgeClass,
 } from "./components/ProjectSidebar";
-import { LocalRouteValue, ManagedStatusValue, RegistryProjectValue, RouteValue, errorMessage } from "./domain";
+import { LocalRouteValue, ManagedStatusValue, RegistryProjectValue, RouteValue, errorMessage, runKeyOf } from "./domain";
 import { RunsPage } from "./lazy";
 import { WriteTabTitle } from "./mounts";
 import { ActionsPage } from "./pages/ActionsPage";
@@ -142,8 +132,6 @@ const LocalAppDef = Html.component({
   message: LocalAppMessage,
   events: LocalAppEvents,
 });
-
-const runKeyOf = (run: { readonly engine: string; readonly runId: string }) => `${run.engine}/${run.runId}`;
 
 export const LocalAppNoDeps = LocalAppDef.make({
   init: ($) => $.set({ status: "loading", projects: [], error: null, actions: {}, runTitle: null }).run(ReadProjects.make({})),
