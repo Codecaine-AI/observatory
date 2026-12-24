@@ -112,6 +112,43 @@ describe("RunsPage", () => {
         .emitted(RunsPageEvents.RequestedRun({ run: null }));
     }),
   );
+
+  it.effect("keeps the read of a loading run when its row is clicked again", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(RunsPage, { run: FIRST });
+      s.subscription("list", RunsPageMessage.TickedList())
+        .resolve(ReadRunList, RunsPageMessage.SucceededReadList({ runs: [summary("first", "First")] }))
+        .subscription("run-archon/first", RunsPageMessage.TickedRun({ runKey: "archon/first", run: FIRST }))
+        .emitted(RunsPageEvents.NamedPage({ runKey: "archon/first", title: null }))
+        .keepPending(ReadRun)
+        .childEmit(KernelTraceWorkspace, KernelTraceWorkspaceEvents.Selected({ rowId: "archon/first" }))
+        .emitted(RunsPageEvents.RequestedRun({ run: FIRST }));
+      assert.deepStrictEqual(argsOf(s), [["ReadRun", { runKey: "archon/first", run: FIRST }]]);
+      s.resolve(ReadRun, RunsPageMessage.SucceededReadRun({ runKey: "archon/first", run: summary("first", "First"), spans: [] }))
+        .emitted(RunsPageEvents.NamedPage({ runKey: "archon/first", title: "First" }));
+      assert.strictEqual(detailTitle(s), "First");
+    }),
+  );
+
+  it.effect("refreshes a run again when it is reopened after Back cut its refresh", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(RunsPage, { run: FIRST });
+      const poll = RunsPageMessage.TickedRun({ runKey: "archon/first", run: FIRST });
+      s.subscription("run-archon/first", poll)
+        .emitted(RunsPageEvents.NamedPage({ runKey: "archon/first", title: null }))
+        .resolve(ReadRun, RunsPageMessage.SucceededReadRun({ runKey: "archon/first", run: summary("first", "Old"), spans: [] }))
+        .emitted(RunsPageEvents.NamedPage({ runKey: "archon/first", title: "Old" }))
+        .subscription("run-archon/first", poll)
+        .childEmit(KernelTraceWorkspace, KernelTraceWorkspaceEvents.RequestedBack())
+        .emitted(RunsPageEvents.RequestedRun({ run: null }));
+      assert.deepStrictEqual(argsOf(s), []);
+      s.props({ run: null }).props({ run: FIRST }).subscription("run-archon/first", poll);
+      assert.deepStrictEqual(argsOf(s), [["ReadRun", { runKey: "archon/first", run: FIRST }]]);
+      s.resolve(ReadRun, RunsPageMessage.SucceededReadRun({ runKey: "archon/first", run: summary("first", "New"), spans: [] }))
+        .emitted(RunsPageEvents.NamedPage({ runKey: "archon/first", title: "New" }));
+      assert.strictEqual(detailTitle(s), "New");
+    }),
+  );
 });
 
 describe("the run reads", () => {

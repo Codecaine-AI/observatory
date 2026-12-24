@@ -21,7 +21,8 @@ function filteredHeaders(input: Headers): Headers {
   const output = new Headers();
   for (const [name, value] of input) {
     if (!HOP_BY_HOP_HEADERS.has(name.toLowerCase())) {
-      output.set(name, value);
+      // Set-Cookie comes once for each cookie: append keeps them all.
+      output.append(name, value);
     }
   }
   return output;
@@ -78,9 +79,12 @@ export const proxyKernelRequest = Effect.fn("proxyKernelRequest")(function* (
     if (text === "NOT_FOUND") response = yield* requestUpstream(makeTarget("/api/agent/kernel"));
   }
 
+  const headers = filteredHeaders(response.headers);
+  // fetch has decoded the body, so its encoding header no longer describes it.
+  headers.delete("content-encoding");
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
-    headers: filteredHeaders(response.headers),
+    headers,
   });
 });

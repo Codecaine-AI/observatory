@@ -195,6 +195,50 @@ describe("liveness and kernel passthrough", () => {
     ]);
   });
 
+  test("keeps every cookie that a harness answer sets", async () => {
+    const fetchMock: FetchLike = async (input) => {
+      if (String(input).endsWith("/health")) return Response.json({ status: "ok" });
+      const headers = new Headers();
+      headers.append("set-cookie", "a=1");
+      headers.append("set-cookie", "b=2");
+      return new Response("{}", { headers });
+    };
+    const { app } = buildApp(project(), fetchMock);
+
+    const response = await app.handle(
+      new Request("http://observatory/registry/kernels/fixture/kernel/sessions/session-1/transcript"),
+    );
+
+    expect(response.headers.getSetCookie()).toEqual(["a=1", "b=2"]);
+  });
+
+  test("returns a compressed harness answer that a client can read", async () => {
+    const harness = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (request) =>
+        new URL(request.url).pathname === "/health"
+          ? Response.json({ status: "ok" })
+          : new Response(Bun.gzipSync('{"sessions":[]}'), {
+              headers: { "content-type": "application/json", "content-encoding": "gzip" },
+            }),
+    });
+    try {
+      const { app } = buildApp(project({ readApiBaseUrl: `http://127.0.0.1:${harness.port}` }), fetch);
+
+      const response = await app.handle(
+        new Request("http://observatory/registry/kernels/fixture/kernel/sessions/session-1/transcript"),
+      );
+
+      // The body is plain JSON here, so an encoding header would make the browser refuse it.
+      expect(await response.text()).toBe('{"sessions":[]}');
+      expect(response.headers.get("content-encoding")).toBeNull();
+      expect(response.headers.get("content-type")).toBe("application/json");
+    } finally {
+      await harness.stop(true);
+    }
+  });
+
   test("blocks catalog mutations before probing when the registry marks a project read-only", async () => {
     let calls = 0;
     const fetchMock = (async () => {
