@@ -10,10 +10,6 @@
  * nothing: the list shows at rest until the reader picks a trace.
  *
  * The host keys the page by project, so a new project starts a new page.
- *
- * | Prop    | Type            | Was (React prop) |
- * |---------|-----------------|------------------|
- * | project | RegistryProject | project          |
  */
 import { buildTraceSpans, type KernelTraceSessionDetail, type KernelTraceSessionSummary } from "@codecaine-ai/agent-kernel-viewer-core";
 import { KernelTraceWorkspace, type TraceWorkspaceRow, type TraceWorkspaceUsageData } from "@codecaine-ai/agent-kernel-viewer-shell/effect";
@@ -105,7 +101,7 @@ function traceSubtitle(session: KernelTraceSessionSummary): string {
   return pieces.filter(Boolean).join(" · ");
 }
 
-// Derived data, built once per answer (React memoized them), so the workspace's props stay equal across renders.
+// Derived data, built once per answer, so the workspace's props stay equal across renders.
 const rowsBySessions = new WeakMap<ReadonlyArray<KernelTraceSessionSummary>, ReadonlyArray<TraceWorkspaceRow>>();
 const rowsOf = (sessions: ReadonlyArray<KernelTraceSessionSummary>) => {
   let rows = rowsBySessions.get(sessions);
@@ -175,9 +171,7 @@ export const TracesPageNoDeps = TracesPageDef.make({
       // The same poll waits for its read in flight; a new poll reads at once.
       if ($.model.listPending && $.model.listKey === listKey) return $.model;
       const listRead = $.model.listRead + 1;
-      const quiet: Partial<TracesPageModel> = $.model.loaded
-        ? {}
-        : { listStatus: "loading", sessions: [], selectedId: null, detailStatus: "idle", detail: null, detailError: null };
+      const quiet: Partial<TracesPageModel> = $.model.loaded ? {} : { listStatus: "loading" };
       return $.set({ ...$.model, ...quiet, listKey, listPending: true, listRead }).run(
         ReadTraceSessions.make({ projectId: $.props.project.id, listRead }),
       );
@@ -187,7 +181,7 @@ export const TracesPageNoDeps = TracesPageDef.make({
     FailedReadList: ($, { listRead, message }) =>
       listRead !== $.model.listRead
         ? $.model
-        : $.evolve({ listStatus: "error", listError: message, listPending: false, sessions: (sessions) => ($.model.loaded ? sessions : []) }),
+        : $.evolve({ listStatus: "error", listError: message, listPending: false }),
     SelectedRow: ($, { rowId }) =>
       rowId === $.model.selectedId
         ? $.model

@@ -5,19 +5,6 @@
  *
  * A view function. Its args are plain data and the host's messages.
  *
- * | Arg               | Type                                  | Was (React prop)         |
- * |-------------------|---------------------------------------|--------------------------|
- * | projects          | RegistryProject[]                     | projects                 |
- * | error             | string \| null                         | error                    |
- * | selectedProjectId | string \| null                         | selectedProjectId        |
- * | actions           | Record<id, ProjectActionState>        | actions                  |
- * | theme             | Theme                                 | theme                    |
- * | refreshing        | boolean                               | refreshing               |
- * | onOpenTraces      | (projectId) => M                      | onOpenTraces             |
- * | onAction          | (projectId, "start" \| "stop") => M    | onStart, onStop          |
- * | onToggleTheme     | M                                     | onToggleTheme            |
- * | onRefresh         | M                                     | onRefresh                |
- *
  * ProjectLogsDisclosure is a component: it reads a project's logs the first
  * time it opens.
  */
@@ -40,16 +27,21 @@ export const ProjectActionStateValue = Schema.Struct({
 });
 export type ProjectActionState = typeof ProjectActionStateValue.Type;
 
+/** A Start is in flight. */
+export const isStartPending = (action: ProjectActionState): boolean => action.pending && action.kind === "start";
+
+/** The project starts, or its Start is in flight: the sidebar says so, and LocalApp reads the registry each second. */
+export const isStarting = (project: RegistryProject, action?: ProjectActionState): boolean =>
+  project.managed.state === "starting" || (action !== undefined && isStartPending(action));
+
+const isCrashed = (project: RegistryProject): boolean => project.managed.state === "failed" || project.managed.state === "exited";
+
 type ProjectLifecycleTone = "success" | "warning" | "destructive" | "neutral";
 
 export function projectLifecycle(project: RegistryProject, action?: ProjectActionState): { label: string; tone: ProjectLifecycleTone } {
   if (project.live) return { label: "Online", tone: "success" };
-  if (project.managed.state === "starting" || (action?.pending === true && action.kind === "start")) {
-    return { label: "Starting…", tone: "warning" };
-  }
-  if (project.managed.state === "failed" || project.managed.state === "exited") {
-    return { label: "Crashed", tone: "destructive" };
-  }
+  if (isStarting(project, action)) return { label: "Starting…", tone: "warning" };
+  if (isCrashed(project)) return { label: "Crashed", tone: "destructive" };
   return { label: "Offline", tone: "neutral" };
 }
 
@@ -164,7 +156,6 @@ const ProjectRowParts = <M>(h: Html.H<M>, args: ProjectSidebarArgs<M>, project: 
   const lifecycle = projectLifecycle(project, action);
   const supervisorOwned = project.managed.pid !== undefined;
   const showStart = !project.live && !supervisorOwned && project.managed.state !== "starting" && project.launchable;
-  const crashed = project.managed.state === "failed" || project.managed.state === "exited";
   return [
       h.div.class("flex items-center gap-2 border-b border-border/70 px-3 py-2").children(
         h.span.attr("aria-hidden", "true").class(`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass(lifecycle.tone)}`),
@@ -188,7 +179,7 @@ const ProjectRowParts = <M>(h: Html.H<M>, args: ProjectSidebarArgs<M>, project: 
               .children(action?.pending ? (action.kind === "start" ? "Starting…" : "Stopping…") : supervisorOwned ? "Stop" : "Start"),
           action?.error && h.p.class("mt-1.5 text-(length:--ds-font-size-ui-2xs) leading-4 text-destructive").children(action.error),
         ),
-      crashed &&
+      isCrashed(project) &&
         ProjectLogsDisclosure(h, {
           key: `logs:${project.id}`,
           props: { projectId: project.id, ...(project.managed.exitCode === undefined ? {} : { exitCode: project.managed.exitCode }) },

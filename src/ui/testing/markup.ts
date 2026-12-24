@@ -1,6 +1,5 @@
 /**
- * Static markup for tests, the Effect UI twin of react-dom/server's
- * renderToStaticMarkup: `viewMarkup((h) => View(h, args))` renders a view
+ * Static markup for tests: `viewMarkup((h) => View(h, args))` renders a view
  * function once on the server renderer, inside a component with no state, and
  * returns its HTML.
  */

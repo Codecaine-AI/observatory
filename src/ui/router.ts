@@ -97,10 +97,9 @@ export function localRoute(route: Route): Exclude<Route, SidebarRoute> {
 
 /**
  * The tab title of a local page, before the app name: the Action log, or the
- * Traces page of a project. Null for the Runs page, which names itself.
+ * Traces page of a project. The Runs page names itself.
  */
-export function localPageTitle(route: Exclude<Route, SidebarRoute>, projectName: string | null): string | null {
-  if (route.page === "runs") return null;
+export function localPageTitle(route: Exclude<Route, SidebarRoute | { page: "runs" }>, projectName: string | null): string {
   if (route.page === "traces") return projectName ? `${projectName} · Traces` : "Traces";
   return "Action log";
 }

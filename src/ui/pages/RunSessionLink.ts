@@ -3,11 +3,6 @@
  * it, with the run node selected. Nothing shows while the read is on its way,
  * or when no Session holds the run. RunsPage reads the answer (its
  * `runSession` query); this view draws it.
- *
- * | Arg    | Type                              | Was (React)                       |
- * |--------|-----------------------------------|-----------------------------------|
- * | answer | ResourceState<RunSessionAnswer>   | useJsonResource(runSession path)  |
- * | onOpen | (route) => M                      | navigate(target) on a plain click |
  */
 import type { RunSessionAnswer } from "@codecaine-ai/agent-kernel-viewer-core";
 import { SESSION_READ_PATHS } from "@codecaine-ai/agent-kernel-viewer-core";

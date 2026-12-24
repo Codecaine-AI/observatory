@@ -6,16 +6,6 @@
  * The registry is read on load, again every 15 s, and every second while a
  * project starts. Start and Stop write the project's managed state, then read
  * the registry again. The tab names the page.
- *
- * | Prop  | Type                         | Was (React prop)      |
- * |-------|------------------------------|-----------------------|
- * | route | the local route (router.ts)  | useRoute + localRoute |
- * | theme | Theme                        | theme                 |
- *
- * | Event                    | Was (React)       |
- * |--------------------------|-------------------|
- * | RequestedRoute { route } | navigate(route)   |
- * | ClickedTheme {}          | onToggleTheme()   |
  */
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
@@ -25,10 +15,12 @@ import { fetchRegistryProjects, launchRegistryProject, stopRegistryProject, type
 import {
   ProjectActionStateValue,
   ProjectSidebar,
+  isStartPending,
+  isStarting,
   projectLifecycle,
   projectLifecycleBadgeClass,
 } from "./components/ProjectSidebar";
-import { LocalRouteValue, ManagedStatusValue, RegistryProjectValue, RouteValue, errorMessage } from "./domain";
+import { LocalRouteValue, ManagedStatusValue, RegistryProjectValue, RouteValue, errorMessage, runKeyOf } from "./domain";
 import { RunsPage } from "./lazy";
 import { WriteTabTitle } from "./mounts";
 import { ActionsPage } from "./pages/ActionsPage";
@@ -103,8 +95,7 @@ export class RunProjectAction extends Command.Service<RunProjectAction>()("obser
 }
 
 const hasStartingProject = (model: LocalAppModel): boolean =>
-  model.projects.some((project) => project.managed.state === "starting") ||
-  Object.values(model.actions).some((action) => action.pending && action.kind === "start");
+  model.projects.some((project) => isStarting(project)) || Object.values(model.actions).some(isStartPending);
 
 const withoutAction = (actions: LocalAppModel["actions"], projectId: string): LocalAppModel["actions"] => {
   const { [projectId]: _dropped, ...rest } = actions;
@@ -142,8 +133,6 @@ const LocalAppDef = Html.component({
   message: LocalAppMessage,
   events: LocalAppEvents,
 });
-
-const runKeyOf = (run: { readonly engine: string; readonly runId: string }) => `${run.engine}/${run.runId}`;
 
 export const LocalAppNoDeps = LocalAppDef.make({
   init: ($) => $.set({ status: "loading", projects: [], error: null, actions: {}, runTitle: null }).run(ReadProjects.make({})),
@@ -210,7 +199,7 @@ export const LocalAppNoDeps = LocalAppDef.make({
 
     return h.div
       .class("flex h-screen min-w-0 bg-background text-foreground")
-      .onMount(WriteTabTitle({ title: pageTitle === null || pageTitle === APP_NAME ? APP_NAME : `${pageTitle} · ${APP_NAME}` }))
+      .onMount(WriteTabTitle({ title: pageTitle === APP_NAME ? APP_NAME : `${pageTitle} · ${APP_NAME}` }))
       .children(
         ProjectSidebar(h, {
           projects: model.projects,

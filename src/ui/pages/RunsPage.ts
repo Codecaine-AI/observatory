@@ -7,17 +7,6 @@
  * again every 30 s. A read never overlaps the one before it, and each read has
  * its own deadline. A failed re-read keeps the last list, and the open run,
  * on screen.
- *
- * | Prop         | Type                  | Was (React prop)                               |
- * |--------------|-----------------------|------------------------------------------------|
- * | run          | RunTarget \| null      | run                                            |
- * | sessionLinks | boolean (optional)    | detailExtras (server mode: the Session link)   |
- *
- * | Event                        | Was (React)                                    |
- * |------------------------------|------------------------------------------------|
- * | RequestedRun { run }         | onOpen(run), onOpen(null) for All runs         |
- * | NamedPage { runKey, title }  | usePageTitle: the open run's name, or null     |
- * | RequestedRoute { route }     | the Session link's navigate (server mode)      |
  */
 import { reviveEngineRun } from "@codecaine-ai/agent-kernel-viewer-read-service/wire";
 import { KernelTraceWorkspace, RunTargetValue, type RunTarget, type TraceWorkspaceRow } from "@codecaine-ai/agent-kernel-viewer-shell/effect";
@@ -28,7 +17,7 @@ import { Html } from "@effect/ui/html";
 import { Effect, Schema, Stream } from "effect";
 
 import { ARCHON_HOME_KERNEL_PREFIX, ApiError, ENGINE_RUNS_API_PREFIX, fetchEngineRun, fetchEngineRuns } from "../api";
-import { EngineRunSummaryValue, RouteValue, TraceSpansValue, errorMessage, type EngineRunSummary } from "../domain";
+import { EngineRunSummaryValue, RouteValue, TraceSpansValue, errorMessage, runKeyOf, type EngineRunSummary } from "../domain";
 import { RunSessionLink, runSessionUrl } from "./RunSessionLink";
 
 /** How often the list and the open run are read again. */
@@ -85,7 +74,8 @@ export const RunsPageEvents = UiSchema.TaggedEnum({
 });
 export type RunsPageEvents = typeof RunsPageEvents.Type;
 
-const rowId = (run: RunTarget): string => `${run.engine}/${run.runId}`;
+/** A run's row in the list has the run key as its id. */
+const rowId = runKeyOf;
 
 /** Reads the run list, within its deadline, as the message of its answer. */
 export const loadRunList = fetchEngineRuns.pipe(

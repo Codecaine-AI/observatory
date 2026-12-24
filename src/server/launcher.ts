@@ -8,8 +8,6 @@ import type {
 } from "./registry";
 import { foreign, type ForeignFailure, runBackground, runPromise, runSync } from "./run";
 
-export type { ManagedProjectState, ManagedProjectStatus } from "../wire";
-
 const ProjectLogs = Schema.Struct({
   projectId: Schema.mutableKey(Schema.String),
   lines: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
@@ -146,10 +144,6 @@ export class ProjectLauncher {
   /** The captured output lines of a project. It throws a LauncherError for an unknown project. */
   logs(projectId: string): ProjectLogs {
     return runSync(this.logsEffect(projectId));
-  }
-
-  owns(projectId: string): boolean {
-    return this.#records.get(projectId)?.process != null;
   }
 
   startEffect(projectId: string): Effect.Effect<ManagedProjectStatus, LauncherError> {

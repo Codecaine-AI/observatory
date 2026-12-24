@@ -11,7 +11,7 @@ import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
 
-import { fetchActions, type ActionFilter } from "../api";
+import { fetchActions } from "../api";
 import { ActionRecordValue, errorMessage } from "../domain";
 
 const COLUMNS = ["Time", "Thread", "Agent", "Tool", "Target", "Result"] as const;
@@ -53,8 +53,6 @@ export const ActionsPageMessage = UiSchema.TaggedEnum({
 });
 type ActionsPageMessage = typeof ActionsPageMessage.Type;
 
-const filterOf = ({ thread, target }: Filter): ActionFilter => ({ thread, target });
-
 /** Reads the action log for a filter. */
 export class ReadActions extends Command.Service<ReadActions>()("observatory/ReadActions", {
   args: { read: Schema.Number, filter: Filter },
@@ -63,7 +61,7 @@ export class ReadActions extends Command.Service<ReadActions>()("observatory/Rea
   mode: "switch",
 }) {
   static readonly layer = this.toLayer(({ read, filter }) =>
-    fetchActions(filterOf(filter)).pipe(
+    fetchActions(filter).pipe(
       Effect.match({
         onSuccess: ({ path, records }) => ActionsPageMessage.SucceededReadActions({ read, path, records: [...records].reverse() }),
         onFailure: (cause) => ActionsPageMessage.FailedReadActions({ read, message: errorMessage(cause, "Action log unavailable.") }),

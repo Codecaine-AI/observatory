@@ -87,10 +87,6 @@ export class LivenessMonitor {
     }).pipe(Effect.map(() => new Map(this.#states)));
   }
 
-  probe(project: ResolvedRegistryProject): Promise<ProjectLiveness> {
-    return runPromise(this.probeEffect(project));
-  }
-
   probeAll(): Promise<Map<string, ProjectLiveness>> {
     return runPromise(this.probeAllEffect());
   }

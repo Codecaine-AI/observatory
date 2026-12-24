@@ -24,7 +24,7 @@ import { Html } from "@effect/ui/html";
 import { Context, Effect, Layer, Queue, Schema, Stream } from "effect";
 
 import { ENGINE_RUNS_API_PREFIX, fetchObservatoryMode } from "./api";
-import { ModeValue, RouteValue } from "./domain";
+import { ModeValue, RouteValue, runKeyOf } from "./domain";
 import { LocalApp, RunsPage } from "./lazy";
 import { localRoute, readRoute, routePath, serverRoute, type Route } from "./router";
 import { Theme, applyTheme } from "./theme";
@@ -148,7 +148,6 @@ const AppDef = Html.component({
 type H = Html.H<AppMessage>;
 
 const isAllRuns = (route: Route) => route.page === "runs" && route.run === null;
-const runKeyOf = (run: RunTarget) => `${run.engine}/${run.runId}`;
 const runRoute = (run: RunTarget): Route => ({ page: "runs", run });
 
 const ICON_ATTRS: Record<string, string> = {

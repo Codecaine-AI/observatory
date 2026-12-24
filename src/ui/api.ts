@@ -32,7 +32,6 @@ export {
   ARCHON_HOME_KERNEL_PREFIX,
   ENGINE_RUNS_API_PREFIX,
   type ManagedProjectStatus,
-  type ObservatoryMode,
 } from "../wire";
 
 export type ActionRecord = StoredRecord;
@@ -46,10 +45,6 @@ export interface RegistryProject {
   extensionPackage: string | null;
   launchable: boolean;
   managed: ManagedProjectStatus;
-  kernelRoot?: string;
-  dbPath?: string;
-  readApiBaseUrl?: string;
-  viewerBaseUrl?: string | null;
 }
 
 /** A request that gave no usable answer. `message` is the text the page shows. */
@@ -107,10 +102,9 @@ const requestJson = <T>(
   });
 
 export const fetchRegistryProjects: Effect.Effect<ReadonlyArray<RegistryProject>, ApiError> = Effect.gen(function* () {
-  const body = yield* requestJson<{ projects: RegistryProject[] } | RegistryProject[]>(REGISTRY_PROJECTS_PATH, {
+  const { projects } = yield* requestJson<{ projects: RegistryProject[] }>(REGISTRY_PROJECTS_PATH, {
     offlineMessage: OBSERVATORY_API_OFFLINE_MESSAGE,
   });
-  const projects = Array.isArray(body) ? body : body.projects;
   if (!Array.isArray(projects)) return yield* new ApiError({ message: "Project registry returned an invalid project list." });
   const normalized: RegistryProject[] = [];
   for (const project of projects) {

@@ -36,8 +36,6 @@ import { Config, ConfigProvider, Data, Effect, Option, Redacted } from "effect";
 
 import { runSync } from "./run";
 
-export { type ObservatoryMode } from "../wire";
-
 /**
  * Engine runs: the runs of the workflow engine in one Archon home, read
  * through the trace-viewer read service.
