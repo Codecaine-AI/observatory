@@ -20,6 +20,8 @@ async function withPendingReadiness(run) {
   });
   const child = {
     pid: 12345,
+    // The launcher asks for each signal through stdin.
+    stdin: { write: () => { stopSignal.resolve(); }, flush: () => {}, end: () => {} },
     exitCode: null,
     exited: exited.promise,
     stdout: closedStream(),

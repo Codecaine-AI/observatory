@@ -83,7 +83,7 @@ async function until(what: string, condition: () => boolean): Promise<void> {
 const logged = (app: ObservatoryApp, text: string) =>
   until(`the log line ${text}`, () => app.launcher.logs("harness").lines.some((line) => line.includes(text)));
 
-/** Every signal this process sends, passed on to the real process.kill. A signal 0 only asks if the target exists. */
+/** Every signal this process sends by id, passed on to the real process.kill. A signal 0 only asks if the target exists. */
 function recordSignals() {
   const sent: [number, string | number | undefined][] = [];
   const kill = process.kill.bind(process);
@@ -151,15 +151,17 @@ describe("Stop and the process group of a run", () => {
     });
   });
 
-  test("sends no signal to a process in another group", async () => {
+  test("sends SIGTERM, then SIGKILL, to the run and nothing to a process in another group", async () => {
     const other = await outsider();
     const sent = recordSignals();
-    const app = start(`sh -c '${STUBBORN}' & echo up`);
+    const app = start(`sh -c 'trap "echo got TERM" TERM; echo ready; ${LOOP}' & echo up`);
     const group = await launch(app);
     await logged(app, "ready");
 
     expect((await post(app, "stop")).status).toBe(200);
-    expect(sent).toEqual([[-group, "SIGTERM"], [-group, "SIGKILL"]]);
+    expect(members(group)).toEqual([]);
+    expect(app.launcher.logs("harness").lines).toContain("[stdout] got TERM");
+    expect(sent).toEqual([]);
     expect(other.untouched()).toBe(true);
   });
 
@@ -175,7 +177,6 @@ describe("Stop and the process group of a run", () => {
   });
 
   test("answers 409 to a second Stop, during the first one and after it", async () => {
-    const sent = recordSignals();
     const app = start(`sh -c '${STUBBORN}' & echo up`);
     const group = await launch(app);
     await logged(app, "ready");
@@ -183,7 +184,6 @@ describe("Stop and the process group of a run", () => {
     const answers = await Promise.all([post(app, "stop"), post(app, "stop")]);
     expect(answers.map((answer) => answer.status)).toEqual([200, 409]);
     expect((await post(app, "stop")).status).toBe(409);
-    expect(sent).toEqual([[-group, "SIGTERM"], [-group, "SIGKILL"]]);
     expect(members(group)).toEqual([]);
   });
 
@@ -215,7 +215,7 @@ describe("Stop when the group may no longer be the run's", () => {
     await Bun.sleep(50);
     const sent = recordSignals();
 
-    expect(await post(app, "stop")).toMatchObject({ status: 409, body: { error: expect.stringContaining("sends no more signals") } });
+    expect(await post(app, "stop")).toMatchObject({ status: 409, body: { error: expect.stringContaining("cannot signal it safely") } });
     expect(app.launcher.status("harness").state).toBe("starting");
     expect(members(group)).not.toEqual([]);
 
@@ -234,10 +234,10 @@ describe("Stop when the group may no longer be the run's", () => {
     const sent = recordSignals();
 
     const stop = post(app, "stop");
-    await until("the SIGTERM", () => sent.length === 1);
+    await Bun.sleep(200);
     process.kill(group, "SIGKILL");
     expect((await stop).status).toBe(409);
-    expect(sent).toEqual([[-group, "SIGTERM"], [group, "SIGKILL"]]);
+    expect(sent).toEqual([[group, "SIGKILL"]]);
     expect(members(group)).not.toEqual([]);
 
     writeFileSync(join(directory, "release"), "");
@@ -254,6 +254,7 @@ describe("Stop when the group may no longer be the run's", () => {
       exitCode: null,
       signalCode: "SIGTERM",
       exited: Promise.resolve(143),
+      stdin: { write: () => 0, flush: () => 0, end: () => 0 },
       stdout: open,
       stderr: new ReadableStream<Uint8Array>({ start: (controller) => controller.close() }),
     } as unknown as ReturnType<typeof Bun.spawn>);
@@ -269,17 +270,29 @@ describe("Stop when the group may no longer be the run's", () => {
     expect(other.untouched()).toBe(true);
   });
 
-  test("a Stop whose signal fails can be sent again", async () => {
-    const app = start(`echo up; ${LOOP}`);
-    const group = await launch(app);
-    await logged(app, "up");
-    const kill = spyOn(process, "kill").mockImplementationOnce(() => {
-      throw Object.assign(new Error("not permitted"), { code: "EPERM" });
-    });
-    cleanups.push(() => kill.mockRestore());
+  test("answers 409, and does not hang, when the run cannot be reached and does not end", async () => {
+    const other = await outsider();
+    const app = start("exit 0", { stopGraceMs: 100 });
+    const broken = () => Promise.reject(Object.assign(new Error("broken pipe"), { code: "EPIPE" }));
+    const spawn = spyOn(Bun, "spawn").mockReturnValue({
+      pid: other.pid,
+      exitCode: null,
+      signalCode: null,
+      exited: new Promise(() => {}),
+      stdin: { write: broken, flush: broken, end: broken },
+      stdout: new ReadableStream<Uint8Array>({ start() {} }),
+      stderr: new ReadableStream<Uint8Array>({ start() {} }),
+    } as unknown as ReturnType<typeof Bun.spawn>);
+    try {
+      await launch(app);
+    } finally {
+      spawn.mockRestore();
+    }
+    const sent = recordSignals();
 
-    expect((await post(app, "stop").catch(() => ({ status: 500 }))).status).toBe(500);
-    expect((await post(app, "stop")).status).toBe(200);
-    expect(members(group)).toEqual([]);
+    expect((await post(app, "stop")).status).toBe(409);
+    expect((await post(app, "stop")).body.error).toContain("cannot signal it safely");
+    expect(sent).toEqual([]);
+    expect(other.untouched()).toBe(true);
   });
 });
