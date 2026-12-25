@@ -63,9 +63,10 @@ const post = async (app: ObservatoryApp, action: "launch" | "stop") => {
 
 const launch = async (app: ObservatoryApp): Promise<number> => (await post(app, "launch")).body.managed!.pid!;
 
-/** The processes of a group that still run. */
+/** The processes of a group that still run. A failed ps throws: it never counts as an empty group. */
 function members(group: number): number[] {
-  const { stdout } = Bun.spawnSync(["/bin/ps", "-A", "-o", "pid=", "-o", "pgid=", "-o", "stat="]);
+  const { exitCode, stdout } = Bun.spawnSync(["/bin/ps", "-A", "-o", "pid=", "-o", "pgid=", "-o", "stat="]);
+  if (exitCode !== 0 || stdout.length === 0) throw new Error(`ps failed with ${exitCode}`);
   return stdout.toString().trim().split("\n").flatMap((line) => {
     const [pid, processGroup, state] = line.trim().split(/\s+/);
     return Number(processGroup) === group && !state!.startsWith("Z") ? [Number(pid)] : [];
@@ -242,8 +243,12 @@ describe("Stop when the group may no longer be the run's", () => {
     await Bun.sleep(200);
     writeFileSync(join(directory, "cut"), String(group));
     expect((await stop).status).toBe(409);
-    expect(app.launcher.status("harness").state).toBe("starting");
-    expect(members(group)).not.toEqual([]);
+    // While a process lives, the run stays owned.
+    for (let look = 0; look < 10; look++) {
+      expect(app.launcher.status("harness").state).toBe("starting");
+      expect(members(group)).not.toEqual([]);
+      await Bun.sleep(50);
+    }
 
     writeFileSync(join(directory, "release"), "");
     await until("the end of the group", () => members(group).length === 0);
