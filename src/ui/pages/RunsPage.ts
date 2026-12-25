@@ -6,7 +6,8 @@
  * arrive minutes after their calls. So the list and the open run are read
  * again every 30 s. A read never overlaps the one before it, and each read has
  * its own deadline. A failed re-read keeps the last list, and the open run,
- * on screen.
+ * on screen. In server mode an open run hides the list for good, so the list
+ * is read again only until the run shows, and while the run's re-reads fail.
  */
 import { reviveEngineRun } from "@codecaine-ai/agent-kernel-viewer-read-service/wire";
 import { KernelTraceWorkspace, RunTargetValue, type RunTarget, type TraceWorkspaceRow } from "@codecaine-ai/agent-kernel-viewer-shell/effect";
@@ -51,6 +52,8 @@ const RunsPageModel = Schema.Struct({
   runPending: Schema.Boolean,
   /** The open run has shown once: later reads are quiet. */
   shown: Schema.Boolean,
+  /** The last read of the open run failed. */
+  runFailed: Schema.Boolean,
 });
 type RunsPageModel = typeof RunsPageModel.Type;
 
@@ -172,6 +175,15 @@ const RunsPageDef = Html.component({
   },
 });
 
+/**
+ * False while the list has no use: in server mode, once the open run shows.
+ * There, Back leaves this page for the Workflows tab. In local mode, Back and
+ * then Forward can show the list with a run open. A failed run re-read is
+ * quiet, so the list is read again then, and its error tells of the outage.
+ */
+const needsList = (props: RunsPageProps, model: RunsPageModel): boolean =>
+  props.sessionLinks !== true || props.run === null || model.runKey !== rowId(props.run) || !model.shown || model.runFailed;
+
 const toSelectedRow = (rowId: string) => RunsPageMessage.SelectedRow({ rowId });
 
 const RunsPageNoDeps = RunsPageDef.make({
@@ -187,6 +199,7 @@ const RunsPageNoDeps = RunsPageDef.make({
     runError: null,
     runPending: false,
     shown: false,
+    runFailed: false,
   }),
   update: {
     TickedList: ($) => ($.model.listPending ? $.model : $.evolve({ listPending: true }).run(ReadRunList.make({}))),
@@ -204,6 +217,7 @@ const RunsPageNoDeps = RunsPageDef.make({
           runError: null,
           runPending: true,
           shown: false,
+          runFailed: false,
         };
         return $.set(next)
           .emit(...namedEvents($.model, next))
@@ -217,14 +231,14 @@ const RunsPageNoDeps = RunsPageDef.make({
     },
     SucceededReadRun: ($, { runKey, run, spans }) => {
       if (runKey !== $.model.runKey) return $.model;
-      const next: RunsPageModel = { ...$.model, runState: "ready", runSummary: run, spans, runError: null, runPending: false, shown: true };
+      const next: RunsPageModel = { ...$.model, runState: "ready", runSummary: run, spans, runError: null, runPending: false, shown: true, runFailed: false };
       return $.set(next).emit(...namedEvents($.model, next));
     },
     FailedReadRun: ($, { runKey, message }) => {
       if (runKey !== $.model.runKey) return $.model;
       // A failed re-read keeps the open run on screen.
-      if ($.model.shown) return $.evolve({ runPending: false });
-      const next: RunsPageModel = { ...$.model, runState: "error", runError: message, runPending: false };
+      if ($.model.shown) return $.evolve({ runPending: false, runFailed: true });
+      const next: RunsPageModel = { ...$.model, runState: "error", runError: message, runPending: false, runFailed: true };
       return $.set(next).emit(...namedEvents($.model, next));
     },
     SelectedRow: ($, { rowId: id }) => {
@@ -239,10 +253,10 @@ const RunsPageNoDeps = RunsPageDef.make({
     RequestedBack: ($) => $.evolve({ runPending: false }).emit(RunsPageEvents.RequestedRun({ run: null })).run(Command.interrupt(ReadRun)),
     RequestedSession: ($, { route }) => $.emit(RunsPageEvents.RequestedRoute({ route })),
   },
-  subscriptions: ({ props }) => {
+  subscriptions: ({ props, model }) => {
     const run = props.run;
     return [
-      Subscription.make("list", Stream.tick(REFRESH).pipe(Stream.map(() => RunsPageMessage.TickedList()))),
+      needsList(props, model) && Subscription.make("list", Stream.tick(REFRESH).pipe(Stream.map(() => RunsPageMessage.TickedList()))),
       // Named by the run, so a new run starts a new poll and reads at once.
       run !== null &&
         Subscription.make(
@@ -262,7 +276,7 @@ const RunsPageNoDeps = RunsPageDef.make({
       shown === null
         ? null
         : { id: rowId(shown), title: shown.workflowName ?? shown.runId, status: shown.status ?? "unknown", subtitle: runSubtitle(shown) };
-    const errorText = model.list === "error" ? model.listError : current && runState === "error" ? model.runError : null;
+    const errorText = model.list === "error" && needsList(props, model) ? model.listError : current && runState === "error" ? model.runError : null;
     return h.div.class("flex h-full min-h-0 flex-1 flex-col").children(
       errorText !== null &&
         h.div

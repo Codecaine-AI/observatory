@@ -79,6 +79,38 @@ describe("RunsPage", () => {
     }),
   );
 
+  it.effect("stops reading the list once the run shows in server mode, and reads it again while the run's reads fail", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(RunsPage, { run: FIRST, sessionLinks: true });
+      s.keepPending("runSession");
+      const poll = RunsPageMessage.TickedRun({ runKey: "archon/first", run: FIRST });
+      const answer = RunsPageMessage.SucceededReadRun({ runKey: "archon/first", run: summary("first", "First"), spans: [] });
+      // The list shows until the run does.
+      assert.deepStrictEqual(s.current.subscriptions(), ["list", "run-archon/first"]);
+      s.subscription("run-archon/first", poll)
+        .emitted(RunsPageEvents.NamedPage({ runKey: "archon/first", title: null }))
+        .resolve(ReadRun, answer)
+        .emitted(RunsPageEvents.NamedPage({ runKey: "archon/first", title: "First" }));
+      assert.deepStrictEqual(s.current.subscriptions(), ["run-archon/first"]);
+
+      // An outage still reaches the reader of an open run, through the list's error.
+      s.subscription("run-archon/first", poll).resolve(ReadRun, RunsPageMessage.FailedReadRun({ runKey: "archon/first", message: "Fixture outage" }));
+      assert.deepStrictEqual(s.current.subscriptions(), ["list", "run-archon/first"]);
+      s.subscription("list", RunsPageMessage.TickedList())
+        .resolve(ReadRunList, RunsPageMessage.FailedReadList({ message: "Fixture list unavailable" }))
+        .expect(Locator.text("Fixture list unavailable"))
+        .toExist();
+      assert.strictEqual(detailTitle(s), "First");
+
+      s.subscription("run-archon/first", poll).resolve(ReadRun, answer).expect(Locator.text("Fixture list unavailable")).toBeAbsent();
+      assert.deepStrictEqual(s.current.subscriptions(), ["run-archon/first"]);
+
+      // Another run shows the list again until it is in.
+      s.props({ run: SECOND, sessionLinks: true }).keepPending("runSession");
+      assert.deepStrictEqual(s.current.subscriptions(), ["list", "run-archon/second"]);
+    }),
+  );
+
   it.effect("starts over on another run, whose read cuts the read of the run before", () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(RunsPage, { run: FIRST });
