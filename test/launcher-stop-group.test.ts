@@ -202,18 +202,19 @@ describe("Stop and the process group of a run", () => {
 
 describe("Stop when the group may no longer be the run's", () => {
   /**
-   * Ignores SIGTERM and runs until the file `release` exists. When the file `cut` exists, it kills its own
-   * parent once: the first process of the group, which waits for it. So the test itself signals no pid.
+   * Ignores SIGTERM and runs until the file `release` exists. When the file `cut` holds the pid of its own
+   * parent, it kills that parent once. The test writes the group id there, so only the first process of the
+   * group can match. This shell is in the group, so no other process can have that pid.
    */
   const HELD = `trap "" TERM; echo ready; i=0 cut=; while [ ! -e release ] && [ $i -lt 80 ]; do
-    if [ -e cut ] && [ -z "$cut" ]; then cut=1; kill -KILL $PPID; fi; sleep 0.1; i=$((i+1)); done`;
+    if [ -z "$cut" ] && [ "$(cat cut 2>/dev/null)" = "$PPID" ]; then cut=1; kill -KILL $PPID; fi; sleep 0.1; i=$((i+1)); done`;
 
   test("reports it and signals nothing once the first process of the group is gone", async () => {
     const directory = temporaryDirectory();
     const app = start(HELD, {}, directory);
     const group = await launch(app);
     await logged(app, "ready");
-    writeFileSync(join(directory, "cut"), "");
+    writeFileSync(join(directory, "cut"), String(group));
     await until("the end of the first process", () => !members(group).includes(group));
     await Bun.sleep(50);
     const sent = recordSignals();
@@ -238,7 +239,7 @@ describe("Stop when the group may no longer be the run's", () => {
 
     const stop = post(app, "stop");
     await Bun.sleep(200);
-    writeFileSync(join(directory, "cut"), "");
+    writeFileSync(join(directory, "cut"), String(group));
     expect((await stop).status).toBe(409);
     expect(sent).toEqual([]);
     expect(members(group)).not.toEqual([]);
