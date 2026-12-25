@@ -149,12 +149,20 @@ export interface ProjectSidebarArgs<M> {
   readonly onRefresh: M;
 }
 
+/**
+ * The command that stops a run by hand, the whole process group at once, or null when its pid does not lead
+ * the group. `kill -9 -- -1` and `-0` reach far more than one run, so no such pid gets a command.
+ */
+const killGroupCommand = ({ managed: { pid, leadsGroup } }: RegistryProject): string | null =>
+  leadsGroup === true && pid !== undefined && Number.isSafeInteger(pid) && pid > 1 ? `kill -9 -- -${pid}` : null;
+
 /** The parts of one project's row: its state, Start or Stop, its logs and its Traces link. */
 const ProjectRowParts = <M>(h: Html.H<M>, args: ProjectSidebarArgs<M>, project: RegistryProject) => {
   const selected = project.id === args.selectedProjectId;
   const action = args.actions[project.id];
   const lifecycle = projectLifecycle(project, action);
   const supervisorOwned = project.managed.pid !== undefined;
+  const killGroup = killGroupCommand(project);
   const showStart = !project.live && !supervisorOwned && project.managed.state !== "starting" && project.launchable;
   return [
       h.div.class("flex items-center gap-2 border-b border-border/70 px-3 py-2").children(
@@ -177,6 +185,12 @@ const ProjectRowParts = <M>(h: Html.H<M>, args: ProjectSidebarArgs<M>, project: 
                 "rounded-[2px] border border-border bg-card px-2 py-1 text-(length:--ds-font-size-ui-2xs) font-bold uppercase tracking-[0.08em] text-muted-foreground hover:text-foreground disabled:opacity-50",
               )
               .children(action?.pending ? (action.kind === "start" ? "Starting…" : "Stopping…") : supervisorOwned ? "Stop" : "Start"),
+          killGroup !== null &&
+            h.p
+              .attr("data-kill-group", "")
+              .attr("title", "Stops every process of this run by hand")
+              .class("mt-1.5 text-(length:--ds-font-size-ui-2xs) leading-4 text-muted-foreground")
+              .children(`pid ${project.managed.pid} · `, h.code.class("select-all whitespace-nowrap text-foreground").children(killGroup)),
           action?.error && h.p.class("mt-1.5 text-(length:--ds-font-size-ui-2xs) leading-4 text-destructive").children(action.error),
         ),
       isCrashed(project) &&

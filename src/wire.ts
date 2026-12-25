@@ -30,6 +30,8 @@ export type ManagedProjectState = (typeof MANAGED_PROJECT_STATES)[number];
 export interface ManagedProjectStatus {
   state: ManagedProjectState;
   pid?: number;
+  /** Set only while `pid` leads the process group of the run, so `kill -9 -- -<pid>` reaches this run and nothing else. */
+  leadsGroup?: true;
   exitCode?: number;
   startedAt?: string;
 }

@@ -191,7 +191,11 @@ export class ProjectLauncher {
 
   status(projectId: string): ManagedProjectStatus {
     const record = this.#records.get(projectId);
-    return record ? { ...record.status } : { state: "idle" };
+    if (!record) return { state: "idle" };
+    const { status, process: child } = record;
+    // Once Bun has collected the first process, the system can give its id to another group.
+    const leadsGroup = process.platform !== "win32" && child !== null && child.pid === status.pid && !hasEnded(child);
+    return { ...status, ...(leadsGroup ? { leadsGroup } : {}) };
   }
 
   logsEffect(projectId: string): Effect.Effect<ProjectLogs, LauncherError> {

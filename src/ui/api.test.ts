@@ -60,6 +60,19 @@ it.each([
   expect(await failure()).toMatch(/Observatory API/i);
 });
 
+it("the registry read keeps leadsGroup only when it is true", async () => {
+  using fetchSpy = vi.spyOn(globalThis, "fetch");
+  const project = (id: string, leadsGroup: unknown) => ({ id, name: id, managed: { state: "running", pid: 42, leadsGroup } });
+  fetchSpy.mockResolvedValue(Response.json({ projects: [project("leads", true), project("text", "true"), project("false", false)] }));
+
+  const projects = await Effect.runPromise(fetchRegistryProjects);
+  expect(projects.map(({ managed }) => managed)).toEqual([
+    { state: "running", pid: 42, leadsGroup: true },
+    { state: "running", pid: 42 },
+    { state: "running", pid: 42 },
+  ]);
+});
+
 describe("the mode read", () => {
   it.each([
     [{ mode: "server" }, "server"],

@@ -201,6 +201,11 @@ describe("Stop and the process group of a run", () => {
   });
 });
 
+const managed = async (app: ObservatoryApp) => {
+  const response = await app.app.handle(new Request("http://observatory/registry/projects"));
+  return ((await response.json()) as { projects: { managed: { state: string; pid?: number; leadsGroup?: true } }[] }).projects[0]!.managed;
+};
+
 describe("Stop when the group may no longer be the run's", () => {
   /**
    * Ignores SIGTERM and runs until the file `release` exists. When the file `cut` holds the pid of its own
@@ -261,6 +266,29 @@ describe("Stop when the group may no longer be the run's", () => {
     }
     expect(members(group)).toEqual([]);
     expect(sent).toEqual([]);
+  }, 20_000);
+
+  test("the registry says that the pid leads the group only while the first process lives", async () => {
+    const directory = temporaryDirectory();
+    const app = start(HELD, {}, directory);
+    expect((await managed(app)).leadsGroup).toBeUndefined();
+    const group = await launch(app);
+    await logged(app, "ready");
+    expect(await managed(app)).toMatchObject({ pid: group, leadsGroup: true });
+    // The first process is in the group that has its own pid as id: it leads it.
+    expect(members(group)).toContain(group);
+
+    writeFileSync(join(directory, "cut"), String(group));
+    await until("the end of the first process", () => !members(group).includes(group));
+    await Bun.sleep(50);
+    expect(members(group)).not.toEqual([]);
+    const orphaned = await managed(app);
+    expect(orphaned.pid).toBe(group);
+    expect(orphaned.leadsGroup).toBeUndefined();
+
+    writeFileSync(join(directory, "release"), "");
+    await until("the end of the run", () => app.launcher.status("harness").state === "exited");
+    expect((await managed(app)).leadsGroup).toBeUndefined();
   }, 20_000);
 
   test("signals nothing when another process group has the id of an ended run", async () => {
