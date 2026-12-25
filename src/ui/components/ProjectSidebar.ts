@@ -149,12 +149,16 @@ export interface ProjectSidebarArgs<M> {
   readonly onRefresh: M;
 }
 
+/** The highest pid of 64-bit Linux. macOS stays below 100,000. */
+const MAX_PID = 4_194_304;
+
 /**
  * The command that stops a run by hand, the whole process group at once, or null when its pid does not lead
- * the group. `kill -9 -- -1` and `-0` reach far more than one run, so no such pid gets a command.
+ * the group. `kill -9 -- -1` and `-0` reach far more than one run, so no such pid gets a command, and none
+ * above MAX_PID: some kill commands cut a larger number to 32 bits, which can make it -1.
  */
 const killGroupCommand = ({ managed: { pid, leadsGroup } }: RegistryProject): string | null =>
-  leadsGroup === true && pid !== undefined && Number.isSafeInteger(pid) && pid > 1 ? `kill -9 -- -${pid}` : null;
+  leadsGroup === true && pid !== undefined && Number.isInteger(pid) && pid > 1 && pid <= MAX_PID ? `kill -9 -- -${pid}` : null;
 
 /** The parts of one project's row: its state, Start or Stop, its logs and its Traces link. */
 const ProjectRowParts = <M>(h: Html.H<M>, args: ProjectSidebarArgs<M>, project: RegistryProject) => {

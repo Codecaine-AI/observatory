@@ -58,6 +58,32 @@ describe("LocalApp", () => {
     }),
   );
 
+  it.effect("hides the kill command of a run after a failed registry read, until a read succeeds", () =>
+    Effect.gen(function* () {
+      const run = { ...IDLE, live: true, managed: { state: "running" as const, pid: 4242, leadsGroup: true as const } };
+      const command = Locator.attr("data-kill-group");
+      const s = yield* HtmlScene.make(LocalAppNoDeps, { route: { page: "actions" }, theme: "dark" });
+      s.expectMount(WriteTabTitle({ title: "Action log · Observatory" }))
+        .resolve(ReadProjects, LocalAppMessage.SucceededReadProjects({ projects: [run] }))
+        .expect(command)
+        .toExist()
+        .click(HtmlLocator.role("button", { name: "Refresh" }))
+        .resolve(ReadProjects, LocalAppMessage.FailedReadProjects({ message: "Observatory API unavailable." }))
+        .expect(command)
+        .toBeAbsent()
+        // The run stays on the page, with its Stop button.
+        .expect(HtmlLocator.role("button", { name: "Stop" }))
+        .toExist()
+        // The next read clears the error text at once, but not the doubt about the pid.
+        .click(HtmlLocator.role("button", { name: "Refresh" }))
+        .expect(command)
+        .toBeAbsent()
+        .resolve(ReadProjects, LocalAppMessage.SucceededReadProjects({ projects: [run] }))
+        .expect(command)
+        .toExist();
+    }),
+  );
+
   it.effect("names each project row in the sidebar to a screen capture by its registry id", () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(LocalAppNoDeps, { route: { page: "actions" }, theme: "dark" });

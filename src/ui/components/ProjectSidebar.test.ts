@@ -64,6 +64,8 @@ it("the row shows the command that kills the whole group, only for a pid that le
     { state: "running", pid: 0, leadsGroup: true },
     { state: "running", pid: -4242, leadsGroup: true },
     { state: "running", pid: 1.5, leadsGroup: true },
+    // More than any system gives out. Some kill commands cut it to 32 bits, which makes it -1.
+    { state: "running", pid: 4_294_967_297, leadsGroup: true },
   ] as const) {
     expect(await row(managed)).not.toContain("kill");
   }
