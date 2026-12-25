@@ -228,9 +228,10 @@ describe("Stop when the group may no longer be the run's", () => {
     expect(sent).toEqual([]);
   }, 20_000);
 
-  test("sends no SIGKILL when the first process dies during Stop, and stops once the group is empty", async () => {
+  test("sends no SIGKILL when the first process dies during Stop, and ends once the group is empty", async () => {
     const directory = temporaryDirectory();
-    // With its output elsewhere, the run does not end by itself while Stop waits: only a second Stop can end it.
+    // The end of this run differs by system. On Linux its output pipes close while the first Stop still waits, so
+    // only a second Stop ends it. On macOS it was seen to end by itself, but only once the group was empty.
     const app = start(`exec >ready 2>&1; ${HELD}`, { stopGraceMs: 1_500 }, directory);
     const group = await launch(app);
     const ready = join(directory, "ready");
@@ -241,12 +242,20 @@ describe("Stop when the group may no longer be the run's", () => {
     await Bun.sleep(200);
     writeFileSync(join(directory, "cut"), String(group));
     expect((await stop).status).toBe(409);
-    expect(sent).toEqual([]);
+    expect(app.launcher.status("harness").state).toBe("starting");
     expect(members(group)).not.toEqual([]);
 
     writeFileSync(join(directory, "release"), "");
     await until("the end of the group", () => members(group).length === 0);
-    expect((await post(app, "stop")).body.managed?.state).toBe("stopped");
+    const second = await post(app, "stop");
+    if (second.status === 409) {
+      expect(second.body.error).toBe("Registry project harness is not owned by Observatory");
+      expect(app.launcher.status("harness")).toMatchObject({ state: "exited", exitCode: 137 });
+    } else {
+      expect(second).toMatchObject({ status: 200, body: { managed: { state: "stopped" } } });
+    }
+    expect(members(group)).toEqual([]);
+    expect(sent).toEqual([]);
   }, 20_000);
 
   test("signals nothing when another process group has the id of an ended run", async () => {

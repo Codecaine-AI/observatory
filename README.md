@@ -186,9 +186,14 @@ their process lifecycle.
 
 A launched command runs in a process group of its own. Stop sends SIGTERM to the
 group, then SIGKILL after 2 seconds, and answers `stopped` only when no process
-of the group is left. A command whose shell ends before the processes it started
-keeps running until the last one ends. When Observatory can no longer reach the
-group safely, Stop sends no signal, answers 409 and names the group. A process that moves itself to another group or session is not stopped.
+of the group is left. When a command's shell ends before the processes it
+started, the run goes on until the last one ends. When Stop cannot reach the
+group safely, it sends no signal and answers 409.
+
+The state `exited` does not prove that the group is empty. When something else
+kills the first process of the group, and the processes left hold no output
+pipe, the run shows `exited` while they live, and Stop refuses it.
+A process that moves itself to another group or session is not stopped.
 
 `registry.example.json` is a resettable starting point; `registry.json` stays
 untracked because its paths and ports are machine-local.
