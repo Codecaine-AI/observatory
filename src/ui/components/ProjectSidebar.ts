@@ -188,7 +188,7 @@ const ProjectRowParts = <M>(h: Html.H<M>, args: ProjectSidebarArgs<M>, project: 
           killGroup !== null &&
             h.p
               .attr("data-kill-group", "")
-              .attr("title", "Stops every process of this run by hand")
+              .attr("title", "Stops the whole process group of this run by hand")
               .class("mt-1.5 text-(length:--ds-font-size-ui-2xs) leading-4 text-muted-foreground")
               .children(`pid ${project.managed.pid} · `, h.code.class("select-all whitespace-nowrap text-foreground").children(killGroup)),
           action?.error && h.p.class("mt-1.5 text-(length:--ds-font-size-ui-2xs) leading-4 text-destructive").children(action.error),
