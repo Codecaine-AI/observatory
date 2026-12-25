@@ -79,6 +79,34 @@ describe("RunsPage", () => {
     }),
   );
 
+  it.effect("stops reading the list once the run shows in server mode, and shows a failed re-read of the run", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(RunsPage, { run: FIRST, sessionLinks: true });
+      s.keepPending("runSession");
+      const poll = RunsPageMessage.TickedRun({ runKey: "archon/first", run: FIRST });
+      const answer = RunsPageMessage.SucceededReadRun({ runKey: "archon/first", run: summary("first", "First"), spans: [] });
+      // The list shows until the run does.
+      assert.deepStrictEqual(s.current.subscriptions(), ["list", "run-archon/first"]);
+      s.subscription("run-archon/first", poll)
+        .emitted(RunsPageEvents.NamedPage({ runKey: "archon/first", title: null }))
+        .resolve(ReadRun, answer)
+        .emitted(RunsPageEvents.NamedPage({ runKey: "archon/first", title: "First" }));
+      assert.deepStrictEqual(s.current.subscriptions(), ["run-archon/first"]);
+
+      s.subscription("run-archon/first", poll)
+        .resolve(ReadRun, RunsPageMessage.FailedReadRun({ runKey: "archon/first", message: "Fixture outage" }))
+        .expect(Locator.text("Fixture outage"))
+        .toExist();
+      assert.strictEqual(detailTitle(s), "First");
+      s.subscription("run-archon/first", poll).resolve(ReadRun, answer).expect(Locator.text("Fixture outage")).toBeAbsent();
+      assert.deepStrictEqual(s.current.subscriptions(), ["run-archon/first"]);
+
+      // Another run shows the list again until it is in.
+      s.props({ run: SECOND, sessionLinks: true }).keepPending("runSession");
+      assert.deepStrictEqual(s.current.subscriptions(), ["list", "run-archon/second"]);
+    }),
+  );
+
   it.effect("starts over on another run, whose read cuts the read of the run before", () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(RunsPage, { run: FIRST });
