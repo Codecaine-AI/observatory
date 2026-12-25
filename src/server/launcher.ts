@@ -25,7 +25,7 @@ export const ProjectLauncherOptions = Schema.Struct({
 })
 export type ProjectLauncherOptions = typeof ProjectLauncherOptions.Type
 
-const LauncherErrorCode = Schema.Literals(["unknown_project", "no_launch_command", "already_live", "already_starting", "not_managed", "closed"])
+const LauncherErrorCode = Schema.Literals(["unknown_project", "no_launch_command", "already_live", "already_starting", "not_managed", "stop_unconfirmed", "closed"])
 type LauncherErrorCode = typeof LauncherErrorCode.Type
 
 /** A launch, stop or logs request the launcher refuses. `code` picks the HTTP status. */
@@ -38,11 +38,64 @@ export class LauncherError extends Data.TaggedError("LauncherError")<{
   }
 }
 
+/**
+ * The first process of a launched group. It runs the command ($1), then stays until no other process of the
+ * group is left, and ends with the command's exit code.
+ *
+ * Its helper reads Observatory's requests from stdin and signals its own group: `kill 0` names no id, so it
+ * cannot reach another group, even when the system uses the id again. The helper ends when stdin closes.
+ *
+ * Both outlive SIGTERM, and the command gets the default action back. The helper, ps and sleep are children
+ * of the first process, so it leaves them out of the count. After 10 failed tries of ps in a row, it ends.
+ */
+const GROUP_SCRIPT = `
+exec 4<&0 </dev/null 3>&2 2>/dev/null
+(
+  trap '' HUP INT TERM
+  unset TMOUT
+  while read -r signal; do
+    case "$signal" in TERM|KILL) kill -"$signal" 0 ;; esac
+  done
+) <&4 >/dev/null 3>&- 4<&- &
+exec 4<&-
+trap : HUP INT TERM
+(exec /bin/sh -c "$1" 2>&3 3>&-)
+code=$?
+exec >/dev/null 3>&-
+rounds=0 misses=0
+trap 'rounds=0' HUP INT TERM
+while :; do
+  self= others=
+  if list=$(exec /bin/ps -A -o pid= -o ppid= -o pgid= -o stat=); then
+    while read -r pid parent group state; do
+      [ "$group" = $$ ] || continue
+      case "$pid:$parent:$state" in
+        $$:*) self=1 ;;
+        *:$$:*|*:Z*) ;;
+        *) others=1 ;;
+      esac
+    done <<END
+$list
+END
+  fi
+  if [ -z "$self" ]; then
+    misses=$((misses+1))
+    [ $misses -lt 10 ] || exit $code
+  elif [ -z "$others" ]; then
+    exit $code
+  else
+    misses=0
+  fi
+  rounds=$((rounds+1))
+  if [ $rounds -lt 5 ]; then /bin/sleep 0.1; else /bin/sleep 1; fi
+done
+`;
+
 function spawnLaunchCommand(command: string, cwd: string, baseEnv: Record<string, string | undefined>) {
   const shellCommand =
     process.platform === "win32"
       ? [baseEnv.ComSpec ?? "cmd.exe", "/d", "/s", "/c", command]
-      : ["/bin/sh", "-c", command];
+      : ["/bin/sh", "-c", GROUP_SCRIPT, "observatory-launch", command];
   const env = { ...baseEnv };
   // Strip exactly the generic listener controls PORT, HOST, and HOSTNAME so
   // Observatory's own bind settings cannot redirect a supervised harness.
@@ -53,7 +106,8 @@ function spawnLaunchCommand(command: string, cwd: string, baseEnv: Record<string
     cwd,
     detached: true,
     env,
-    stdin: "ignore",
+    // The private pipe of GROUP_SCRIPT. The command itself reads /dev/null.
+    stdin: "pipe",
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -64,6 +118,9 @@ type LauncherProcess = ReturnType<typeof spawnLaunchCommand>;
 
 const spawnProcess = (command: string, cwd: string, env: Record<string, string | undefined>) =>
   Effect.try({ try: () => spawnLaunchCommand(command, cwd, env), catch: foreign("Bun.spawn") });
+
+/** A child that a signal ended has a `signalCode` and no `exitCode`. */
+const hasEnded = (child: LauncherProcess): boolean => child.exitCode !== null || child.signalCode != null;
 
 /** The exit code of a child. `exited` never rejects, so a rejection is a defect. */
 const awaitExit = (child: LauncherProcess) =>
@@ -134,7 +191,11 @@ export class ProjectLauncher {
 
   status(projectId: string): ManagedProjectStatus {
     const record = this.#records.get(projectId);
-    return record ? { ...record.status } : { state: "idle" };
+    if (!record) return { state: "idle" };
+    const { status, process: child } = record;
+    // Once Bun has collected the first process, the system can give its id to another group.
+    const leadsGroup = process.platform !== "win32" && child !== null && child.pid === status.pid && !hasEnded(child);
+    return { ...status, ...(leadsGroup ? { leadsGroup } : {}) };
   }
 
   logsEffect(projectId: string): Effect.Effect<ProjectLogs, LauncherError> {
@@ -230,8 +291,7 @@ export class ProjectLauncher {
         );
       }
 
-      record.stopping = true;
-      yield* self.#terminate(child);
+      yield* self.#terminate(record, child);
       if (record.process === child) record.process = null;
       record.stopping = false;
       record.status = { state: "stopped", ...since(record.status) };
@@ -272,7 +332,8 @@ export class ProjectLauncher {
     const stops = [...this.#records].flatMap(([projectId, record]) => {
       const child = record.process;
       if (!child) return [];
-      return [record.stopping ? awaitExit(child) : this.stopEffect(projectId)];
+      const stopping = Effect.raceFirst(awaitExit(child), Effect.sleep(this.#stopGraceMs + 2 * GROUP_END_WAIT_MS));
+      return [record.stopping ? stopping : this.stopEffect(projectId)];
     });
     this.#stopAllPromise = runPromise(
       Effect.forEach(stops, (stop) => Effect.ignore(stop), { concurrency: "unbounded", discard: true }),
@@ -338,6 +399,7 @@ export class ProjectLauncher {
     const self = this;
     return Effect.gen(function* () {
       const exitCode = yield* awaitExit(child);
+      closeRequests(child);
       yield* Fiber.join(stdoutCapture);
       yield* Fiber.join(stderrCapture);
       if (record.process !== child || record.stopping) return;
@@ -380,53 +442,80 @@ export class ProjectLauncher {
         `Harness did not become live within ${self.#startTimeoutMs}ms`,
       );
       record.status = { state: "failed", ...since(record.status) };
-      record.stopping = true;
-      yield* self.#terminate(child);
-      if (record.process === child) record.process = null;
+      const stopped = yield* self.#terminate(record, child).pipe(
+        Effect.as(true),
+        // The run stays owned, so a later Stop can check the group again.
+        Effect.catchTag("LauncherError", () => Effect.succeed(false)),
+      );
+      if (stopped && record.process === child) record.process = null;
       record.stopping = false;
-      record.status = { state: "failed", ...since(record.status) };
+      record.status = { state: "failed", ...(stopped ? {} : { pid: child.pid }), ...since(record.status) };
     });
   }
 
-  /** SIGTERM to the child's process group, then SIGKILL when it has not exited within the grace period. */
-  #terminate(child: LauncherProcess): Effect.Effect<void, ForeignFailure> {
+  /**
+   * Stops the whole process group of a run: SIGTERM, then SIGKILL when a process is left after the grace
+   * period. It succeeds only when the group is gone. The run counts as stopping until then.
+   *
+   * It asks the helper of GROUP_SCRIPT for each signal, and never signals an id itself. When the helper is
+   * gone, no signal goes out, and Stop fails while any process has the group id.
+   */
+  #terminate(record: ProjectRecord, child: LauncherProcess): Effect.Effect<void, LauncherError> {
     const self = this;
+    record.stopping = true;
     return Effect.gen(function* () {
-      if (child.exitCode !== null) return;
-      yield* signalOwnedProcessGroup(child, "SIGTERM");
-      const exited = yield* Effect.raceFirst(
-        awaitExit(child).pipe(Effect.as(true)),
-        Effect.sleep(self.#stopGraceMs).pipe(Effect.as(false)),
-      );
-      if (!exited && child.exitCode === null) {
-        yield* signalOwnedProcessGroup(child, "SIGKILL");
-        yield* awaitExit(child);
+      if (!hasEnded(child)) {
+        yield* requestSignal(child, "TERM");
+        yield* Effect.raceFirst(awaitExit(child), Effect.sleep(self.#stopGraceMs));
       }
-    });
+      if (!hasEnded(child)) {
+        yield* requestSignal(child, "KILL");
+        yield* Effect.raceFirst(awaitExit(child), Effect.sleep(GROUP_END_WAIT_MS));
+      }
+      if (hasEnded(child)) closeRequests(child);
+      // A killed process, or the helper, can stay in the group for a moment.
+      for (let waitedMs = 0; groupExists(child); waitedMs += GROUP_END_POLL_MS) {
+        if (waitedMs >= GROUP_END_WAIT_MS) {
+          const message = `Process group ${child.pid} still has a process, and Observatory cannot signal it safely. It may not belong to this run. Check the group by hand, then stop the project again`;
+          self.#appendLine(record, "supervisor", message);
+          return yield* new LauncherError("stop_unconfirmed", message);
+        }
+        yield* Effect.sleep(GROUP_END_POLL_MS);
+      }
+    }).pipe(Effect.onError(() => Effect.sync(() => { record.stopping = false; })));
   }
 }
+
+const GROUP_END_POLL_MS = 20;
+const GROUP_END_WAIT_MS = 1_000;
 
 const isNoSuchProcess = (cause: unknown): boolean =>
   typeof cause === "object" && cause !== null && (cause as { code?: unknown }).code === "ESRCH";
 
-/** Signals the child's process group (the child is detached, so it leads one). A group that is gone is fine. */
-function signalOwnedProcessGroup(
-  child: LauncherProcess,
-  signal: NodeJS.Signals,
-): Effect.Effect<void, ForeignFailure> {
-  return Effect.try({
-    try: () => {
-      if (process.platform !== "win32") {
-        process.kill(-child.pid, signal);
-      } else {
-        child.kill(signal);
-      }
+/** Asks the helper in the child's group to signal that group. A request that finds no helper does nothing. */
+const requestSignal = (child: LauncherProcess, signal: "TERM" | "KILL"): Effect.Effect<void> =>
+  Effect.tryPromise({
+    try: async () => {
+      if (process.platform === "win32") return child.kill(`SIG${signal}`);
+      await child.stdin.write(`${signal}\n`);
+      await child.stdin.flush();
     },
-    catch: foreign("process.kill"),
-  }).pipe(
-    Effect.catchIf(
-      (failure) => isNoSuchProcess(failure.cause),
-      () => Effect.void,
-    ),
-  );
+    catch: foreign("signal request"),
+  }).pipe(Effect.timeout(GROUP_END_WAIT_MS), Effect.ignore);
+
+/** Closes the child's stdin, which ends the helper. */
+const closeRequests = (child: LauncherProcess): void => {
+  runBackground(Effect.ignore(Effect.tryPromise({ try: async () => child.stdin.end(), catch: foreign("child.stdin") })));
+};
+
+/** True while any process has the child's group id. Signal 0 reaches no process: it only asks. */
+function groupExists(child: LauncherProcess): boolean {
+  if (process.platform === "win32") return !hasEnded(child);
+  try {
+    process.kill(-child.pid, 0);
+    return true;
+  } catch (cause) {
+    // Any other error, such as EPERM, means that the group exists.
+    return !isNoSuchProcess(cause);
+  }
 }

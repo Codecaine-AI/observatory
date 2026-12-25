@@ -217,6 +217,7 @@ function normalizeManagedStatus(value: unknown): ManagedProjectStatus {
   return {
     state,
     ...(typeof candidate.pid === "number" ? { pid: candidate.pid } : {}),
+    ...(candidate.leadsGroup === true ? { leadsGroup: true } : {}),
     ...(typeof candidate.exitCode === "number" ? { exitCode: candidate.exitCode } : {}),
     ...(typeof candidate.startedAt === "string" ? { startedAt: candidate.startedAt } : {}),
   };

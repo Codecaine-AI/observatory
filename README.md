@@ -184,5 +184,17 @@ remains unmanaged, and Observatory will never stop or replace it. Harnesses
 remain the sole writers of prompt and catalog state; the launcher only owns
 their process lifecycle.
 
+A launched command runs in a process group of its own. Stop asks for SIGTERM to
+the group. If the first process of the group still lives after 2 seconds, it
+asks for SIGKILL. It answers `stopped` only when no process of the group is
+left. When a command's shell ends before the processes it started, the run
+normally goes on until the last one ends. When Stop cannot reach the group, or
+a process is left after it, Stop answers 409.
+
+The state `exited` does not prove that the group is empty. When something else
+kills the first process of the group, and the processes left hold no output
+pipe, the run can show `exited` while they live, and Stop then refuses it.
+A process that moves itself to another group or session is not stopped.
+
 `registry.example.json` is a resettable starting point; `registry.json` stays
 untracked because its paths and ports are machine-local.

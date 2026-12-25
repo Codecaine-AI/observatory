@@ -102,6 +102,12 @@ const withoutAction = (actions: LocalAppModel["actions"], projectId: string): Lo
   return rest;
 };
 
+/** After a failed read nothing says that a pid still leads its run's group, so the kill command must not show. */
+const withoutLeadsGroup = (project: RegistryProject): RegistryProject => {
+  const { leadsGroup: _dropped, ...managed } = project.managed;
+  return { ...project, managed };
+};
+
 const pageLinkClass = (active: boolean) =>
   `flex h-(--ds-control-height-lg) items-center rounded-[2px] border px-2 font-mono text-(length:--ds-font-size-ui-2xs) font-bold uppercase tracking-[0.08em] transition-colors ${
     active ? "border-status-info-border bg-status-info-fill/20 text-status-info" : "border-border text-muted-foreground hover:text-foreground"
@@ -141,7 +147,7 @@ export const LocalAppNoDeps = LocalAppDef.make({
     TickedRegistry: ($) => $.run(ReadProjects.make({})),
     ClickedRefresh: ($) => $.evolve({ status: "loading" }).run(ReadProjects.make({})),
     SucceededReadProjects: ($, { projects }) => $.evolve({ status: "ready", projects, error: null }),
-    FailedReadProjects: ($, { message }) => $.evolve({ status: "error", error: message }),
+    FailedReadProjects: ($, { message }) => $.evolve({ status: "error", error: message, projects: (projects) => projects.map(withoutLeadsGroup) }),
     ClickedProjectAction: ($, { projectId, kind }) =>
       $.evolve({ actions: (actions) => ({ ...actions, [projectId]: { kind, pending: true } }) }).run(RunProjectAction.make({ projectId, kind })),
     SucceededProjectAction: ($, { projectId, managed }) =>
