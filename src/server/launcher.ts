@@ -25,7 +25,7 @@ export const ProjectLauncherOptions = Schema.Struct({
 })
 export type ProjectLauncherOptions = typeof ProjectLauncherOptions.Type
 
-const LauncherErrorCode = Schema.Literals(["unknown_project", "no_launch_command", "already_live", "already_starting", "not_managed", "closed"])
+const LauncherErrorCode = Schema.Literals(["unknown_project", "no_launch_command", "already_live", "already_starting", "not_managed", "stop_unconfirmed", "closed"])
 type LauncherErrorCode = typeof LauncherErrorCode.Type
 
 /** A launch, stop or logs request the launcher refuses. `code` picks the HTTP status. */
@@ -38,11 +38,51 @@ export class LauncherError extends Data.TaggedError("LauncherError")<{
   }
 }
 
+/**
+ * The first process of a launched group. It runs the command ($1), then stays until it is the last process
+ * of its group, and ends with the command's exit code. While it lives, the system cannot give the group id
+ * to other processes, so a signal to the group reaches this run only.
+ *
+ * It outlives SIGTERM, and its children get the default action back. Its own ps and sleep are its children,
+ * so it leaves them out of the count. When ps does not list it, it cannot count, and ends after 10 tries.
+ */
+const GROUP_HOLDER = `
+trap : HUP INT TERM
+exec 3>&2 2>/dev/null
+(exec /bin/sh -c "$1" 2>&3 3>&-)
+code=$?
+exec >/dev/null 3>&-
+rounds=0 misses=0
+trap 'rounds=0' HUP INT TERM
+while :; do
+  self= others=
+  list=$(exec /bin/ps -A -o pid= -o ppid= -o pgid= -o stat=)
+  while read -r pid parent group state; do
+    [ "$group" = $$ ] || continue
+    case "$pid:$parent:$state" in
+      $$:*) self=1 ;;
+      *:$$:*|*:Z*) ;;
+      *) others=1 ;;
+    esac
+  done <<END
+$list
+END
+  if [ -z "$self" ]; then
+    misses=$((misses+1))
+    [ $misses -lt 10 ] || exit $code
+  elif [ -z "$others" ]; then
+    exit $code
+  fi
+  rounds=$((rounds+1))
+  if [ $rounds -lt 20 ]; then /bin/sleep 0.1; else /bin/sleep 1; fi
+done
+`;
+
 function spawnLaunchCommand(command: string, cwd: string, baseEnv: Record<string, string | undefined>) {
   const shellCommand =
     process.platform === "win32"
       ? [baseEnv.ComSpec ?? "cmd.exe", "/d", "/s", "/c", command]
-      : ["/bin/sh", "-c", command];
+      : ["/bin/sh", "-c", GROUP_HOLDER, "observatory-launch", command];
   const env = { ...baseEnv };
   // Strip exactly the generic listener controls PORT, HOST, and HOSTNAME so
   // Observatory's own bind settings cannot redirect a supervised harness.
@@ -64,6 +104,9 @@ type LauncherProcess = ReturnType<typeof spawnLaunchCommand>;
 
 const spawnProcess = (command: string, cwd: string, env: Record<string, string | undefined>) =>
   Effect.try({ try: () => spawnLaunchCommand(command, cwd, env), catch: foreign("Bun.spawn") });
+
+/** True once Bun has collected the child. A child that a signal ended has a `signalCode` and no `exitCode`. */
+const hasEnded = (child: LauncherProcess): boolean => child.exitCode !== null || child.signalCode != null;
 
 /** The exit code of a child. `exited` never rejects, so a rejection is a defect. */
 const awaitExit = (child: LauncherProcess) =>
@@ -230,8 +273,7 @@ export class ProjectLauncher {
         );
       }
 
-      record.stopping = true;
-      yield* self.#terminate(child);
+      yield* self.#terminate(record, child);
       if (record.process === child) record.process = null;
       record.stopping = false;
       record.status = { state: "stopped", ...since(record.status) };
@@ -380,29 +422,62 @@ export class ProjectLauncher {
         `Harness did not become live within ${self.#startTimeoutMs}ms`,
       );
       record.status = { state: "failed", ...since(record.status) };
-      record.stopping = true;
-      yield* self.#terminate(child);
-      if (record.process === child) record.process = null;
+      const stopped = yield* self.#terminate(record, child).pipe(
+        Effect.as(true),
+        // The run stays owned, so a later Stop can check the group again.
+        Effect.catchTag("LauncherError", () => Effect.succeed(false)),
+      );
+      if (stopped && record.process === child) record.process = null;
       record.stopping = false;
-      record.status = { state: "failed", ...since(record.status) };
+      record.status = { state: "failed", ...(stopped ? {} : { pid: child.pid }), ...since(record.status) };
     });
   }
 
-  /** SIGTERM to the child's process group, then SIGKILL when it has not exited within the grace period. */
-  #terminate(child: LauncherProcess): Effect.Effect<void, ForeignFailure> {
+  /**
+   * Stops the whole process group of a run: SIGTERM, then SIGKILL when a process is left after the grace
+   * period. It succeeds only when the group is gone. The run counts as stopping until then.
+   *
+   * It signals only while the group holder has not been collected. Bun collects a child on this thread, so
+   * between that check and the signal the group id cannot pass to other processes. Once the holder is gone,
+   * nothing proves whose group has the id: it sends no signal, and fails when the group still has a process.
+   */
+  #terminate(record: ProjectRecord, child: LauncherProcess): Effect.Effect<void, LauncherError | ForeignFailure> {
     const self = this;
+    record.stopping = true;
     return Effect.gen(function* () {
-      if (child.exitCode !== null) return;
-      yield* signalOwnedProcessGroup(child, "SIGTERM");
-      const exited = yield* Effect.raceFirst(
-        awaitExit(child).pipe(Effect.as(true)),
-        Effect.sleep(self.#stopGraceMs).pipe(Effect.as(false)),
-      );
-      if (!exited && child.exitCode === null) {
-        yield* signalOwnedProcessGroup(child, "SIGKILL");
-        yield* awaitExit(child);
+      if (!hasEnded(child)) {
+        yield* signalOwnedProcessGroup(child, "SIGTERM");
+        yield* Effect.raceFirst(awaitExit(child), Effect.sleep(self.#stopGraceMs));
+        if (!hasEnded(child)) {
+          yield* signalOwnedProcessGroup(child, "SIGKILL");
+          yield* awaitExit(child);
+        }
       }
-    });
+      // A killed process can stay in the group for a moment.
+      for (let waitedMs = 0; groupExists(child); waitedMs += GROUP_END_POLL_MS) {
+        if (waitedMs >= GROUP_END_WAIT_MS) {
+          const message = `Process group ${child.pid} still has a process, and Observatory can no longer tell if it belongs to this run. It sends no more signals to it. Check the group by hand, then stop the project again`;
+          self.#appendLine(record, "supervisor", message);
+          return yield* new LauncherError("stop_unconfirmed", message);
+        }
+        yield* Effect.sleep(GROUP_END_POLL_MS);
+      }
+    }).pipe(Effect.onError(() => Effect.sync(() => { record.stopping = false; })));
+  }
+}
+
+const GROUP_END_POLL_MS = 20;
+const GROUP_END_WAIT_MS = 1_000;
+
+/** True while any process has the child's group id. Signal 0 reaches no process: it only asks. */
+function groupExists(child: LauncherProcess): boolean {
+  if (process.platform === "win32") return false;
+  try {
+    process.kill(-child.pid, 0);
+    return true;
+  } catch (cause) {
+    // Any other error, such as EPERM, means that the group exists.
+    return !isNoSuchProcess(cause);
   }
 }
 

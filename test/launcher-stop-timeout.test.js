@@ -34,7 +34,9 @@ async function withPendingReadiness(run) {
   let observatory;
   let healthRequests = 0;
   const spawn = spyOn(Bun, "spawn").mockReturnValue(child);
-  const kill = spyOn(process, "kill").mockImplementation(() => {
+  const kill = spyOn(process, "kill").mockImplementation((_pid, signal) => {
+    // Signal 0 asks if the group exists. The fake child is its only process.
+    if (signal === 0 && child.exitCode !== null) throw Object.assign(new Error("no such process"), { code: "ESRCH" });
     stopSignal.resolve();
     return true;
   });
