@@ -52,6 +52,7 @@ const GROUP_SCRIPT = `
 exec 4<&0 </dev/null 3>&2 2>/dev/null
 (
   trap '' HUP INT TERM
+  unset TMOUT
   while read -r signal; do
     case "$signal" in TERM|KILL) kill -"$signal" 0 ;; esac
   done
