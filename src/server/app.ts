@@ -12,6 +12,7 @@ import {
 } from "../wire";
 import { readActions } from "./actions";
 import { ProjectDatabaseManager } from "./database";
+import { directGemini } from "./direct-gemini";
 import {
   ArchonKernelDatabase,
   createEngineRunPlugins,
@@ -118,7 +119,13 @@ export function createObservatoryApp(
     app = app
       .use(engineRuns as unknown as Elysia)
       .use(kernelApi as unknown as Elysia);
-    if (sessions) app = app.use(sessions as unknown as Elysia);
+    if (sessions) {
+      app = app.use(sessions as unknown as Elysia);
+      app.get("/api/direct-gemini", ({ set }) => {
+        set.headers["cache-control"] = "no-store";
+        return runPromise(withConfig(directGemini));
+      });
+    }
   }
 
   if (server) {
