@@ -73,7 +73,11 @@ function validateSnapshot(input: unknown, now: number): Snapshot {
 
 const maxBytes = 8192;
 
-export async function readGeminiSnapshot(path: string | undefined, now: number): Promise<Snapshot> {
+// Only configuration can hide the section. The file schema excludes this state.
+const hidden = { label: "Gemini", status: "hidden", checkedAt: null, windows: [] } as const;
+
+export async function readGeminiSnapshot(path: string | undefined, now: number): Promise<Snapshot | typeof hidden> {
+  if (path === "off") return hidden;
   if (!path) return emptySnapshot("signed-out");
   if (!isAbsolute(path)) return emptySnapshot("unavailable");
   try {

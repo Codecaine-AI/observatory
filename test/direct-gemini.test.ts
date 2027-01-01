@@ -29,6 +29,15 @@ test("expires each window at its reset, preserving the observation even after bo
   expect(await readGeminiSnapshot(path, 300)).toEqual({ ...ready, windows: [expired(short)] });
 });
 
+test("only the literal off setting hides Gemini", async () => {
+  const hidden = { label: "Gemini", status: "hidden", checkedAt: null, windows: [] } as const;
+  expect(await readGeminiSnapshot("off", 100)).toEqual(hidden);
+  expect(await readGeminiSnapshot("OFF", 100)).toEqual(unavailable);
+  expect(await readGeminiSnapshot("off ", 100)).toEqual(unavailable);
+  writeFileSync(path, JSON.stringify(hidden));
+  expect(await readGeminiSnapshot(path, 100)).toEqual(unavailable);
+});
+
 test("returns only the public non-ready states", async () => {
   for (const status of ["signed-out", "usage-disabled", "unsupported", "unavailable",
     "unverified", "identity-mismatch", "ambiguous"] as const) {
