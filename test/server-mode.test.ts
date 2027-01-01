@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { ConfigProvider } from "effect";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -121,7 +122,7 @@ function clickHouseAnswer(sql: string): string {
 }
 
 /** A server-mode app whose ClickHouse holds one Archon run and one Session, and every request it makes. */
-function serverApp() {
+function serverApp(env: Record<string, string> = {}) {
   const directory = mkdtempSync(join(tmpdir(), "observatory-server-mode-"));
   directories.push(directory);
   // The Archon home: one binding, and the captured source of run-1.
@@ -137,6 +138,7 @@ function serverApp() {
   const clickHouseUrls: URL[] = [];
   const observatory = createObservatoryApp(registryWithAutoLaunch(directory), {
     mode: "server",
+    configProvider: ConfigProvider.fromEnv({ env }),
     fetch: async (input) => {
       projectRequests.push(String(input));
       return new Response("{}");
@@ -166,7 +168,46 @@ const call = (app: ObservatoryApp, method: string, path: string) =>
   app.app.handle(new Request(`http://observatory${path}`, { method }));
 
 describe("server mode", () => {
+  test("serves the configured Gemini file beside Tokens without querying a project or ClickHouse", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "observatory-direct-"));
+    directories.push(directory);
+    const path = join(directory, "snapshot.json");
+    const { observatory, projectRequests, clickHouseUrls } = serverApp({ DIRECT_GEMINI_SNAPSHOT: path });
+    const snapshot = { label: "Gemini", status: "unverified", checkedAt: null, windows: [] };
+    writeFileSync(path, JSON.stringify(snapshot));
+    const response = await call(observatory, "GET", "/api/direct-gemini?path=ignored");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual(snapshot);
+    writeFileSync(path, JSON.stringify({ ...snapshot, private: path }));
+    expect(await (await call(observatory, "GET", "/api/direct-gemini")).json())
+      .toEqual({ ...snapshot, status: "unavailable" });
+    expect(projectRequests).toEqual([]);
+    expect(clickHouseUrls).toEqual([]);
+    expect((await call(observatory, "GET", "/api/tokens?range=7d")).status).toBe(200);
+    expect((await call(observatory, "GET", "/api/tokens?range=90d")).status).toBe(400);
+  });
+
+  test("reports signed-out with no snapshot configured", async () => {
+    const { observatory } = serverApp();
+    expect(await (await call(observatory, "GET", "/api/direct-gemini")).json())
+      .toEqual({ label: "Gemini", status: "signed-out", checkedAt: null, windows: [] });
+  });
+
+  test("local mode mounts neither Tokens nor direct Gemini", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "observatory-local-"));
+    directories.push(directory);
+    const observatory = createObservatoryApp({ ...registryWithAutoLaunch(directory), projects: [] }, {
+      mode: "local", engineRuns: { archonHome: directory, gateway: null },
+    });
+    apps.push(observatory);
+    for (const path of ["/api/tokens?range=7d", "/api/direct-gemini"]) {
+      expect((await call(observatory, "GET", path)).status).toBe(404);
+    }
+  });
+
   test.each([
+    ["POST", "/api/direct-gemini"],
     ["POST", `/registry/projects/${PROJECT_ID}/launch`],
     ["POST", `/registry/projects/${PROJECT_ID}/stop`],
     ["GET", `/registry/projects/${PROJECT_ID}/logs`],
